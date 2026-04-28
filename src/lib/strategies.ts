@@ -1,5 +1,5 @@
 // ─── Multi-Strategy Trading Engine ───
-import type { OHLCV, Indicators } from './indicators';
+import type { Candle as OHLCV, Indicators, MarketRegime } from './indicators';
 import { detectMarketRegime } from './indicators';
 
 export type StrategyName = 'trend_following' | 'mean_reversion' | 'breakout' | 'smc';
@@ -19,7 +19,7 @@ export interface StrategySignal {
   takeProfit3: number;
   riskReward: number;
   confidence: number;
-  regime: string;
+  regime: MarketRegime;
   timeframe: string;
   indicators: Record<string, number>;
   reasoning: string[];
@@ -161,13 +161,13 @@ export function runBreakout(data: OHLCV[], indicators: Indicators, symbol: strin
     reasons.push(`Price ${price.toFixed(2)} > Donchian upper ${donchianUpper.toFixed(2)}`);
     reasons.push(`Volume ${volumeRate.toFixed(1)}x average (breakout volume)`);
     reasons.push(`RSI ${rsi14.toFixed(1)} > 50 (momentum confirmed)`);
-    reasons.push(`ATR percentile ${atrPercentile.toFixed(0)}% (consolation phase)`);
+    reasons.push(`ATR percentile ${atrPercentile.toFixed(0)}% (consolidation phase)`);
     score = 88;
   } else if (isShortBreakout) {
     reasons.push(`Price ${price.toFixed(2)} < Donchian lower ${donchianLower.toFixed(2)}`);
     reasons.push(`Volume ${volumeRate.toFixed(1)}x average (breakout volume)`);
     reasons.push(`RSI ${rsi14.toFixed(1)} < 50 (momentum confirmed)`);
-    reasons.push(`ATR percentile ${atrPercentile.toFixed(0)}% (consolation phase)`);
+    reasons.push(`ATR percentile ${atrPercentile.toFixed(0)}% (consolidation phase)`);
     score = 88;
   } else {
     return null;
@@ -186,10 +186,10 @@ export function runBreakout(data: OHLCV[], indicators: Indicators, symbol: strin
     quality: score >= 90 ? 'A+' : score >= 75 ? 'A' : 'B',
     entryPrice: price,
     stopLoss,
-    takeProfit1: isLongBreakout ? price + consolidationRange * 1 : price - consolidationRange * 1,
+    takeProfit1: isLongBreakout ? price + consolidationRange : price - consolidationRange,
     takeProfit2: isLongBreakout ? price + consolidationRange * 2 : price - consolidationRange * 2,
     takeProfit3: isLongBreakout ? price + consolidationRange * 3 : price - consolidationRange * 3,
-    riskReward: consolidationRange > 0 ? (consolidationRange * 2) / risk : 2,
+    riskReward: risk > 0 ? Math.min((consolidationRange * 2) / risk, 10) : 2,
     confidence: score / 100,
     regime: detectMarketRegime(indicators),
     timeframe,
@@ -251,15 +251,15 @@ export function runSMC(data: OHLCV[], indicators: Indicators, symbol: string, ti
     reasons.push(`Bullish Order Block at ${bullishOB.toFixed(2)}`);
     reasons.push(`Liquidity swept below swing low ${swingLow.toFixed(2)}`);
     reasons.push('Break of Structure (bullish)');
-    if (bullishFVG > 0) { reasons.push(`Fair Value Gap at ${bullishFVG.toFixed(2)}`); score += 10; }
-    score = 90;
+    if (bullishFVG > 0) reasons.push(`Fair Value Gap at ${bullishFVG.toFixed(2)}`);
+    score = bullishFVG > 0 ? 100 : 90;
   } else if (isShortSMC) {
     reasons.push(`Price in OTE zone (${fib618.toFixed(0)}-${fib786.toFixed(0)})`);
     reasons.push(`Bearish Order Block at ${bearishOB.toFixed(2)}`);
     reasons.push(`Liquidity swept above swing high ${swingHigh.toFixed(2)}`);
     reasons.push('Break of Structure (bearish)');
-    if (bearishFVG > 0) { reasons.push(`Fair Value Gap at ${bearishFVG.toFixed(2)}`); score += 10; }
-    score = 90;
+    if (bearishFVG > 0) reasons.push(`Fair Value Gap at ${bearishFVG.toFixed(2)}`);
+    score = bearishFVG > 0 ? 100 : 90;
   } else {
     return null;
   }

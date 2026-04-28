@@ -1,14 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type AppView =
-  | 'onboarding'
-  | 'terminal'
-  | 'settings';
+export type AppView = 'onboarding' | 'terminal' | 'settings';
+export type OnboardingStep = 0 | 1 | 2;
 
-export type OnboardingStep = 0 | 1 | 2 | 3;
-
-// ─── OHLCV Candle ───
+// ─── OHLCV Candle (canonical type) ───
 export interface Candle {
   time: number;
   open: number;
@@ -25,7 +21,7 @@ export interface OrderBookLevel {
   total: number;
 }
 
-// ─── Technical Indicators ───
+// ─── Technical Indicators (complete set) ───
 export interface IndicatorValues {
   // Trend
   ema9: number; ema21: number; ema50: number; ema100: number; ema200: number;
@@ -37,14 +33,18 @@ export interface IndicatorValues {
   stochasticK: number; stochasticD: number;
   cci: number;
   mfi: number;
+  williamsR: number;
   // Volatility
   bollingerUpper: number; bollingerMiddle: number; bollingerLower: number; bollingerPctB: number;
   atr14: number;
+  atrPercentile: number;
   keltnerUpper: number; keltnerLower: number;
+  donchianUpper: number; donchianLower: number;
   // Volume
   obv: number;
   vwap: number;
   volumeAvg20: number;
+  volumeRate: number;
 }
 
 // ─── Strategy Signal ───
@@ -94,11 +94,21 @@ export interface RiskState {
   calmarRatio: number;
   consecutiveLosses: number;
   consecutiveWins: number;
+  maxConsecutiveLosses: number;
+  maxConsecutiveWins: number;
   killSwitchActive: boolean;
   killSwitchReason: string;
   tradingEnabled: boolean;
   reducedSizing: boolean;
   sizingReduction: number;
+  winRate: number;
+  profitFactor: number;
+  avgWin: number;
+  avgLoss: number;
+  expectancy: number;
+  totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
 }
 
 // ─── Performance Metrics ───
@@ -129,6 +139,7 @@ export interface PerformanceMetrics {
   maxConsecutiveWins: number;
   avgRR: number;
   currentStreak: number;
+  equityCurve: { date: string; balance: number; pnl: number }[];
   dailyPnlData: { date: string; pnl: number }[];
   weeklyReturns: { week: string; return: number }[];
 }
@@ -197,27 +208,22 @@ export interface TradeData {
 
 // ─── App State ───
 interface AppState {
-  // Navigation
   currentView: AppView;
   setView: (view: AppView) => void;
 
-  // Onboarding
   onboardingStep: OnboardingStep;
   setOnboardingStep: (step: OnboardingStep) => void;
   onboardingData: Partial<TradingProfileData>;
   setOnboardingData: (data: Partial<TradingProfileData>) => void;
 
-  // Profile
   profile: TradingProfileData | null;
   setProfile: (profile: TradingProfileData) => void;
 
-  // Trading Terminal State
   selectedSymbol: string;
   setSelectedSymbol: (symbol: string) => void;
   selectedTimeframe: string;
   setSelectedTimeframe: (tf: string) => void;
 
-  // Market Data
   candles: Candle[];
   setCandles: (candles: Candle[]) => void;
   currentPrice: number;
@@ -225,64 +231,43 @@ interface AppState {
   priceChange24h: number;
   setPriceChange24h: (change: number) => void;
   high24h: number;
+  setHigh24h: (v: number) => void;
   low24h: number;
+  setLow24h: (v: number) => void;
   volume24h: number;
+  setVolume24h: (v: number) => void;
 
-  // Order Book
   orderBookBids: OrderBookLevel[];
   orderBookAsks: OrderBookLevel[];
   setOrderBook: (bids: OrderBookLevel[], asks: OrderBookLevel[]) => void;
 
-  // Indicators
   indicators: IndicatorValues | null;
   setIndicators: (indicators: IndicatorValues) => void;
 
-  // Strategy Signals
   signals: StrategySignal[];
   setSignals: (signals: StrategySignal[]) => void;
   addSignal: (signal: StrategySignal) => void;
 
-  // Risk State
   risk: RiskState;
   setRisk: (risk: Partial<RiskState>) => void;
 
-  // Performance
   performance: PerformanceMetrics | null;
   setPerformance: (perf: PerformanceMetrics) => void;
 
-  // Engine
   engine: EngineState;
   setEngine: (state: Partial<EngineState>) => void;
 
-  // Trades
   trades: TradeData[];
   setTrades: (trades: TradeData[]) => void;
   addTrade: (trade: TradeData) => void;
 
-  // UI
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
   terminalTab: 'chart' | 'signals' | 'risk' | 'performance' | 'journal';
   setTerminalTab: (tab: AppState['terminalTab']) => void;
 }
 
-const defaultProfile: TradingProfileData = {
-  accountBalance: 10000,
-  targetBalance: 50000,
-  timelineDays: 90,
-  riskPerTrade: 1,
-  maxTotalLoss: 15,
-  tradesPerDay: 5,
-  tradingStyle: 'day_trading',
-  experienceLevel: 'intermediate',
-  exchange: 'binance',
-  leverage: 3,
-  emotionalTolerance: 'moderate',
-  traderPersonality: 'risk_manager',
-  preferredCoins: '["BTCUSDT","ETHUSDT","SOLUSDT"]',
-  onboardingComplete: false,
-  currentBalance: 10000,
-};
+const MAX_TRADES = 500;
 
 const defaultRisk: RiskState = {
   dailyPnl: 0, dailyPnlPercent: 0,
@@ -294,8 +279,11 @@ const defaultRisk: RiskState = {
   var95: 0,
   sharpeRatio: 0, sortinoRatio: 0, calmarRatio: 0,
   consecutiveLosses: 0, consecutiveWins: 0,
+  maxConsecutiveLosses: 0, maxConsecutiveWins: 0,
   killSwitchActive: false, killSwitchReason: '',
   tradingEnabled: true, reducedSizing: false, sizingReduction: 1,
+  winRate: 0, profitFactor: 0, avgWin: 0, avgLoss: 0,
+  expectancy: 0, totalTrades: 0, winningTrades: 0, losingTrades: 0,
 };
 
 const defaultEngine: EngineState = {
@@ -314,31 +302,24 @@ const defaultEngine: EngineState = {
 
 export const useAppStore = create<AppState>()(
   persist(
-    (set, get) => ({
-      // Navigation
+    (set) => ({
       currentView: 'onboarding' as AppView,
       setView: (view) => set({ currentView: view }),
 
-      // Onboarding
       onboardingStep: 0 as OnboardingStep,
       setOnboardingStep: (step) => set({ onboardingStep: step }),
       onboardingData: {},
       setOnboardingData: (data) =>
-        set((state) => ({
-          onboardingData: { ...state.onboardingData, ...data },
-        })),
+        set((state) => ({ onboardingData: { ...state.onboardingData, ...data } })),
 
-      // Profile
       profile: null,
       setProfile: (profile) => set({ profile, currentView: 'terminal' }),
 
-      // Terminal
       selectedSymbol: 'BTCUSDT',
       setSelectedSymbol: (symbol) => set({ selectedSymbol: symbol }),
       selectedTimeframe: '15m',
       setSelectedTimeframe: (tf) => set({ selectedTimeframe: tf }),
 
-      // Candles
       candles: [],
       setCandles: (candles) => set({ candles }),
       currentPrice: 67500,
@@ -346,41 +327,36 @@ export const useAppStore = create<AppState>()(
       priceChange24h: 0,
       setPriceChange24h: (change) => set({ priceChange24h: change }),
       high24h: 0,
+      setHigh24h: (v) => set({ high24h: v }),
       low24h: 0,
+      setLow24h: (v) => set({ low24h: v }),
       volume24h: 0,
+      setVolume24h: (v) => set({ volume24h: v }),
 
-      // Order Book
       orderBookBids: [],
       orderBookAsks: [],
       setOrderBook: (bids, asks) => set({ orderBookBids: bids, orderBookAsks: asks }),
 
-      // Indicators
       indicators: null,
       setIndicators: (indicators) => set({ indicators }),
 
-      // Signals
       signals: [],
       setSignals: (signals) => set({ signals }),
       addSignal: (signal) => set((state) => ({ signals: [signal, ...state.signals].slice(0, 50) })),
 
-      // Risk
       risk: defaultRisk,
       setRisk: (partial) => set((state) => ({ risk: { ...state.risk, ...partial } })),
 
-      // Performance
       performance: null,
       setPerformance: (perf) => set({ performance: perf }),
 
-      // Engine
       engine: defaultEngine,
       setEngine: (partial) => set((state) => ({ engine: { ...state.engine, ...partial } })),
 
-      // Trades
       trades: [],
       setTrades: (trades) => set({ trades }),
-      addTrade: (trade) => set((state) => ({ trades: [trade, ...state.trades] })),
+      addTrade: (trade) => set((state) => ({ trades: [trade, ...state.trades].slice(0, MAX_TRADES) })),
 
-      // UI
       sidebarOpen: false,
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
       terminalTab: 'chart',
@@ -391,7 +367,7 @@ export const useAppStore = create<AppState>()(
       partialize: (state) => ({
         currentView: state.currentView,
         profile: state.profile,
-        trades: state.trades,
+        trades: state.trades.slice(0, MAX_TRADES),
         selectedSymbol: state.selectedSymbol,
         selectedTimeframe: state.selectedTimeframe,
       }),

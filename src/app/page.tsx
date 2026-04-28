@@ -3,39 +3,30 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  BarChart3, Bell, TrendingUp, TrendingDown, Target, Shield, Zap,
-  Brain, Layers, ShieldCheck, Flame, Activity, LineChart, BookOpen,
-  Settings, LayoutDashboard, ChevronRight, ChevronDown, ChevronUp,
-  RefreshCw, Clock, AlertTriangle, CheckCircle2, XCircle, ArrowRight,
-  ArrowLeft, Star, CandlestickChart, Trophy, AlertOctagon, X, Menu,
-  PieChart, Search, ArrowUpRight, ArrowDownRight, CircleDot, Play,
-  Square, Power, Eye, Filter, SortAsc, SortDesc, ExpandMore, ExpandLess,
-  Minus, Timer, Volume2, Crosshair, Ruler, BarChart2, Gauge, Waves,
-  Atom, GitBranch, Radio, Signal, History, DollarSign, Percent,
-  Pause, Circle, Siren, BadgeDollarSign, ArrowUpDown,
+  BarChart3, TrendingUp, Target, Shield, Zap,
+  Brain, ShieldCheck, Flame, Activity, LineChart, BookOpen,
+  Settings, ChevronDown, ChevronUp,
+  RefreshCw, AlertTriangle, CheckCircle2, ArrowRight,
+  ArrowLeft, CandlestickChart, Menu,
+  PieChart, ArrowUpRight, ArrowDownRight, Play,
+  Power, Filter, SortAsc, SortDesc,
+  BarChart2, Gauge, Waves,
+  GitBranch, Radio, Signal, History, DollarSign,
 } from 'lucide-react';
 import { useAppStore, type Candle, type StrategySignal, type RiskState, type PerformanceMetrics, type EngineState, type TradeData, type OrderBookLevel } from '@/lib/store';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Slider } from '@/components/ui/slider';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip,
-  ResponsiveContainer, AreaChart, Area, Cell, ReferenceLine, ErrorBar,
+  ResponsiveContainer, AreaChart, Area, Cell,
   BarChart as RechartsBarChart,
 } from 'recharts';
 import { toast } from 'sonner';
@@ -369,7 +360,7 @@ function CandlestickChartPanel({ candles, indicators, showEMA, showBollinger, sh
             </>
           )}
           {/* Candle bodies */}
-          <Bar dataKey="body" stackId="candles" isAnimationActive={false}>
+          <Bar dataKey="body" stackId="candles" isAnimationActive={false} baseValue={priceMin}>
             {chartData.map((entry, idx) => (
               <Cell key={idx} fill={entry.bullish ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
             ))}
@@ -638,6 +629,7 @@ function SignalsTab() {
 function RiskTab() {
   const risk = useAppStore((s) => s.risk);
   const setRisk = useAppStore((s) => s.setRisk);
+  const profile = useAppStore((s) => s.profile);
   const [confirmKill, setConfirmKill] = useState(false);
 
   const toggleKillSwitch = () => {
@@ -705,8 +697,8 @@ function RiskTab() {
       {/* P&L row */}
       <div className="grid grid-cols-3 gap-3">
         {pnlCard('Daily P&L', risk.dailyPnl, fmtPct(risk.dailyPnlPercent))}
-        {pnlCard('Weekly P&L', risk.weeklyPnl, fmtPct((risk.weeklyPnl / 10000) * 100))}
-        {pnlCard('Monthly P&L', risk.monthlyPnl, fmtPct((risk.monthlyPnl / 10000) * 100))}
+        {pnlCard('Weekly P&L', risk.weeklyPnl, fmtPct((risk.weeklyPnl / (profile?.currentBalance || 10000)) * 100))}
+        {pnlCard('Monthly P&L', risk.monthlyPnl, fmtPct((risk.monthlyPnl / (profile?.currentBalance || 10000)) * 100))}
       </div>
 
       {/* Drawdown + Risk Budget */}
@@ -805,7 +797,7 @@ function PerformanceTab() {
           <CardHeader className="p-3 pb-1"><CardTitle className="text-xs font-semibold">Daily P&L</CardTitle></CardHeader>
           <CardContent className="p-2 pt-0">
             <ResponsiveContainer width="100%" height={120}>
-              <BarChart2 data={performance.dailyPnlData || []} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+              <RechartsBarChart data={performance.dailyPnlData || []} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
                 <XAxis dataKey="date" tick={{ fill: 'oklch(0.63 0.01 260)', fontSize: 8 }} tickFormatter={(v) => v?.slice(8)} />
                 <YAxis tick={{ fill: 'oklch(0.63 0.01 260)', fontSize: 8 }} tickFormatter={(v) => `$${v}`} width={45} />
                 <Bar dataKey="pnl" isAnimationActive={false}>
@@ -813,7 +805,7 @@ function PerformanceTab() {
                     <Cell key={i} fill={d.pnl >= 0 ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
                   ))}
                 </Bar>
-              </BarChart2>
+              </RechartsBarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
@@ -821,7 +813,7 @@ function PerformanceTab() {
           <CardHeader className="p-3 pb-1"><CardTitle className="text-xs font-semibold">Weekly Returns</CardTitle></CardHeader>
           <CardContent className="p-2 pt-0">
             <ResponsiveContainer width="100%" height={120}>
-              <BarChart2 data={performance.weeklyReturns || []} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+              <RechartsBarChart data={performance.weeklyReturns || []} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
                 <XAxis dataKey="week" tick={{ fill: 'oklch(0.63 0.01 260)', fontSize: 9 }} />
                 <YAxis tick={{ fill: 'oklch(0.63 0.01 260)', fontSize: 8 }} tickFormatter={(v) => `${v}%`} width={40} />
                 <Bar dataKey="return" isAnimationActive={false}>
@@ -829,7 +821,7 @@ function PerformanceTab() {
                     <Cell key={i} fill={d.return >= 0 ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
                   ))}
                 </Bar>
-              </BarChart2>
+              </RechartsBarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
@@ -909,7 +901,7 @@ function JournalTab() {
         </div>
         <button onClick={() => { setSortField('pnl'); setSortAsc(!sortAsc); }}
           className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded bg-surface border border-border">
-          <SortAsc className="size-3" /> Sort P&L {sortField === 'pnl' && (sortAsc ? '↑' : '↓')}
+          {sortAsc ? <SortAsc className="size-3" /> : <SortDesc className="size-3" />} Sort P&L {sortField === 'pnl' && (sortAsc ? '↑' : '↓')}
         </button>
         <button onClick={() => { setSortField('date'); setSortAsc(!sortAsc); }}
           className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded bg-surface border border-border">
@@ -1092,7 +1084,9 @@ function TradingTerminal() {
   const setRisk = useAppStore((s) => s.setRisk);
   const setPerformance = useAppStore((s) => s.setPerformance);
   const setEngine = useAppStore((s) => s.setEngine);
-  const setTrades = useAppStore((s) => s.setTrades);
+  const setHigh24h = useAppStore((s) => s.setHigh24h);
+  const setLow24h = useAppStore((s) => s.setLow24h);
+  const setVolume24h = useAppStore((s) => s.setVolume24h);
   const candles = useAppStore((s) => s.candles);
   const [lastFetch, setLastFetch] = useState(0);
   const mountedRef = useRef(true);
@@ -1109,9 +1103,12 @@ function TradingTerminal() {
       if (data.change24h !== undefined) setPriceChange24h(data.change24h);
       if (data.indicators) setIndicators(data.indicators);
       if (data.orderBook) setOrderBook(data.orderBook.bids, data.orderBook.asks);
+      if (data.high24h !== undefined) setHigh24h(data.high24h);
+      if (data.low24h !== undefined) setLow24h(data.low24h);
+      if (data.volume24h !== undefined) setVolume24h(data.volume24h);
       setLastFetch(Date.now());
-    } catch {}
-  }, [selectedSymbol, selectedTimeframe, setCandles, setCurrentPrice, setPriceChange24h, setIndicators, setOrderBook]);
+    } catch (err) { console.error('[fetch]', err); }
+  }, [selectedSymbol, selectedTimeframe, setCandles, setCurrentPrice, setPriceChange24h, setIndicators, setOrderBook, setHigh24h, setLow24h, setVolume24h]);
 
   const fetchRisk = useCallback(async () => {
     try {
@@ -1119,7 +1116,7 @@ function TradingTerminal() {
       if (!res.ok) return;
       const data = await res.json();
       if (mountedRef.current) setRisk(data);
-    } catch {}
+    } catch (err) { console.error('[fetch]', err); }
   }, [setRisk]);
 
   const fetchPerformance = useCallback(async () => {
@@ -1128,7 +1125,7 @@ function TradingTerminal() {
       if (!res.ok) return;
       const data = await res.json();
       if (mountedRef.current) setPerformance(data);
-    } catch {}
+    } catch (err) { console.error('[fetch]', err); }
   }, [setPerformance]);
 
   const fetchStrategies = useCallback(async () => {
@@ -1139,7 +1136,7 @@ function TradingTerminal() {
       if (mountedRef.current) {
         if (data.signals) setSignals(data.signals);
       }
-    } catch {}
+    } catch (err) { console.error('[fetch]', err); }
   }, [selectedSymbol, selectedTimeframe, setSignals]);
 
   // Initial fetch on mount - use ref to track initialization
@@ -1159,6 +1156,9 @@ function TradingTerminal() {
             if (data.change24h !== undefined) setPriceChange24h(data.change24h);
             if (data.indicators) setIndicators(data.indicators);
             if (data.orderBook) setOrderBook(data.orderBook.bids, data.orderBook.asks);
+            if (data.high24h !== undefined) setHigh24h(data.high24h);
+            if (data.low24h !== undefined) setLow24h(data.low24h);
+            if (data.volume24h !== undefined) setVolume24h(data.volume24h);
           }),
         fetch('/api/engine/risk').then(r => r.json()).then(data => {
           if (!mountedRef.current || !data) return;
@@ -1256,11 +1256,12 @@ function TradingTerminal() {
         createdAt: new Date(Date.now() - 3600000).toISOString(),
       };
       useAppStore.getState().addTrade(trade);
-      setEngine((prev: any) => ({
-        signalsGenerated: (prev.signalsGenerated || 0) + 1,
-        signalsExecuted: (prev.signalsExecuted || 0) + 1,
-        totalPnl: (prev.totalPnl || 0) + trade.pnl,
-      }));
+      const eng = useAppStore.getState().engine;
+      useAppStore.getState().setEngine({
+        signalsGenerated: (eng.signalsGenerated || 0) + 1,
+        signalsExecuted: (eng.signalsExecuted || 0) + 1,
+        totalPnl: (eng.totalPnl || 0) + trade.pnl,
+      });
     }, 15000);
     return () => clearInterval(interval);
   }, [candles, selectedSymbol, setEngine]);
@@ -1296,10 +1297,9 @@ function TradingTerminal() {
 // SETTINGS VIEW (simple)
 // ──────────────────────────────────────────────────────────────
 function SettingsView() {
-  const setView = useAppStore((s) => s.setView);
   const profile = useAppStore((s) => s.profile);
   const setProfile = useAppStore((s) => s.setProfile);
-  const setView2 = useAppStore((s) => s.setView);
+  const setView = useAppStore((s) => s.setView);
   const [balance, setBalance] = useState(profile?.currentBalance || 1000);
 
   return (
@@ -1308,7 +1308,7 @@ function SettingsView() {
         className="glass-card max-w-md w-full rounded-2xl p-6 space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold flex items-center gap-2"><Settings className="size-5" /> Settings</h2>
-          <Button variant="ghost" size="sm" onClick={() => setView2('terminal')}><ArrowLeft className="size-4 mr-1" /> Terminal</Button>
+          <Button variant="ghost" size="sm" onClick={() => setView('terminal')}><ArrowLeft className="size-4 mr-1" /> Terminal</Button>
         </div>
         <div className="space-y-4">
           <div className="space-y-2">
