@@ -177,3 +177,25 @@ The institutional-grade automated crypto futures trading engine is fully built a
 7. **Multi-symbol support**: Allow simultaneous monitoring of multiple symbols
 8. **Export functionality**: Add CSV/JSON export for trade journal and performance data
 9. **Candlestick chart enhancements**: Add zoom/pan, more timeframe options, drawing tools
+
+---
+Task ID: runtime-fix
+Agent: main
+Task: Fix runtime TypeError "Cannot read properties of undefined (reading 'time')" in CandlestickChartPanel
+
+Work Log:
+- Diagnosed root cause: `dc[cLen - 1]` accessed when `candles` array was empty (initial render before API data loads)
+- Fixed `xLabels` useMemo: added `if (cLen === 0) return [];` guard before accessing array elements
+- Fixed `xI` useCallback: added `cLen <= 1 ? mg.l + cW / 2 : ...` guard against division by zero/negative
+- Fixed `pMin`/`pMax`/`vMax` calculations: added `cLen > 0` guards to prevent `Math.min/max(...[])` returning Infinity/-Infinity
+- Fixed `candleW` calculation: added `cLen > 0` guard against division by zero
+- Verified BarChart2 was correctly aliased as RechartsBarChart (line 30) and only used as lucide icon in onboarding (line 109)
+- Verified candle body positioning uses `yP()` correctly (no y=0 bug)
+- Ran lint check: zero errors
+- Verified via agent-browser + VLM: chart renders properly with green/red candlesticks, EMA lines, volume bars, order book
+
+Stage Summary:
+- Runtime crash on initial render completely fixed
+- All array/index safety guards added for empty candle data
+- Chart confirmed rendering correctly with VLM visual verification
+- Files changed: src/app/page.tsx (4 edits in CandlestickChartPanel)

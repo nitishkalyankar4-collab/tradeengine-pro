@@ -372,19 +372,19 @@ function CandlestickChartPanel({ candles, indicators, showEMA, showBollinger, sh
   const cW = dims.w - mg.l - mg.r;
   const cLen = dc.length;
 
-  // Price & volume range
-  const pMin = Math.min(...dc.map(c => c.low)) * 0.9995;
-  const pMax = Math.max(...dc.map(c => c.high)) * 1.0005;
+  // Price & volume range (safe for empty arrays)
+  const pMin = cLen > 0 ? Math.min(...dc.map(c => c.low)) * 0.9995 : 0;
+  const pMax = cLen > 0 ? Math.max(...dc.map(c => c.high)) * 1.0005 : 1;
   const pRange = pMax - pMin || 1;
-  const vMax = Math.max(...dc.map(c => c.volume)) || 1;
+  const vMax = cLen > 0 ? Math.max(...dc.map(c => c.volume)) || 1 : 1;
 
   // Scale functions
   const yP = useCallback((p: number) => mg.t + priceH * (1 - (p - pMin) / pRange), [mg.t, priceH, pMin, pRange]);
-  const xI = useCallback((i: number) => mg.l + (i / (cLen - 1)) * cW, [mg.l, cW, cLen]);
+  const xI = useCallback((i: number) => cLen <= 1 ? mg.l + cW / 2 : mg.l + (i / (cLen - 1)) * cW, [mg.l, cW, cLen]);
   const yV = useCallback((v: number) => mg.t + priceH + 4 + volH * (1 - v / vMax), [mg.t, priceH, volH, vMax]);
 
-  // Candle geometry
-  const candleW = Math.max(1, (cW / cLen) * 0.65);
+  // Candle geometry (safe for empty arrays)
+  const candleW = cLen > 0 ? Math.max(1, (cW / cLen) * 0.65) : 1;
   const halfW = candleW / 2;
 
   // Y-axis ticks
@@ -392,6 +392,7 @@ function CandlestickChartPanel({ candles, indicators, showEMA, showBollinger, sh
 
   // X-axis time labels
   const xLabels = useMemo(() => {
+    if (cLen === 0) return [];
     const labels: { i: number; label: string }[] = [];
     const interval = Math.max(1, Math.floor(cLen / 8));
     for (let i = 0; i < cLen; i += interval) labels.push({ i, label: fmtTime(dc[i].time) });
