@@ -14,10 +14,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TradeMentor Pro - Your Personal Trading Mentor",
-  description: "Professional crypto futures trading mentor that guides you through trading decisions with SMC/ICT methodology, personalized plans, and comprehensive journaling.",
+  title: "TradeEngine Pro — Institutional Trading Terminal",
+  description: "Institutional-grade automated crypto futures trading engine with multi-strategy signals, real-time risk management, and professional analytics.",
   icons: {
-    icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>",
+    icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>",
   },
 };
 
