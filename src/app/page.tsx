@@ -1343,91 +1343,50 @@ function TradingTerminal() {
     return () => { mountedRef.current = false; };
   }, []);
 
-  // Set engine running
+  // Engine status — connected to real data feeds
+  const engineReadyRef = useRef(false);
   useEffect(() => {
-    setEngine({ status: 'RUNNING', connected: true, uptime: Date.now() });
+    setEngine({ status: 'RUNNING', connected: true, uptime: Date.now(), marketRegime: 'QUIET' });
+    engineReadyRef.current = true;
   }, [setEngine]);
 
-  // Real-time simulation: market data every 4s
+  // Real-time market data refresh every 15s (Binance rate limits)
   useEffect(() => {
     const interval = setInterval(() => {
       fetchMarketData();
-    }, 4000);
+    }, 15000);
     return () => clearInterval(interval);
   }, [fetchMarketData]);
 
-  // Strategies every 12s
+  // Strategies refresh every 30s
   useEffect(() => {
+    if (!engineReadyRef.current) return;
+    fetchStrategies();
     const interval = setInterval(() => {
       fetchStrategies();
-    }, 12000);
+    }, 30000);
     return () => clearInterval(interval);
   }, [fetchStrategies]);
 
-  // Risk every 30s
+  // Risk refresh every 60s
   useEffect(() => {
+    if (!engineReadyRef.current) return;
+    fetchRisk();
     const interval = setInterval(() => {
       fetchRisk();
-    }, 30000);
+    }, 60000);
     return () => clearInterval(interval);
   }, [fetchRisk]);
 
-  // Performance every 60s
+  // Performance refresh every 120s
   useEffect(() => {
+    if (!engineReadyRef.current) return;
+    fetchPerformance();
     const interval = setInterval(() => {
       fetchPerformance();
-    }, 60000);
+    }, 120000);
     return () => clearInterval(interval);
   }, [fetchPerformance]);
-
-  // Simulate trade generation occasionally
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (candles.length === 0) return;
-      const lastCandle = candles[candles.length - 1];
-      if (!lastCandle) return;
-      const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
-      const strategies: Array<'trend_following' | 'mean_reversion' | 'breakout' | 'smc'> = ['trend_following', 'mean_reversion', 'breakout', 'smc'];
-      const qualities: Array<'A+' | 'A' | 'B' | 'C'> = ['A+', 'A', 'B', 'C'];
-      const direction = Math.random() > 0.5 ? 'LONG' : 'SHORT';
-      const isWin = Math.random() > 0.42;
-      const pnlPct = isWin ? (0.3 + Math.random() * 2.5) : -(0.2 + Math.random() * 1.2);
-      const basePrice = selectedSymbol === 'BTCUSDT' ? lastCandle.close : selectedSymbol === 'ETHUSDT' ? 3450 : 175;
-
-      const trade: TradeData = {
-        id: `sim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        symbol: selectedSymbol,
-        direction,
-        strategy: strategies[Math.floor(Math.random() * strategies.length)],
-        entryPrice: basePrice,
-        exitPrice: direction === 'LONG' ? basePrice * (1 + pnlPct / 100) : basePrice * (1 - pnlPct / 100),
-        stopLoss: direction === 'LONG' ? basePrice * 0.99 : basePrice * 1.01,
-        takeProfit: direction === 'LONG' ? basePrice * 1.03 : basePrice * 0.97,
-        positionSize: 0.01 + Math.random() * 0.5,
-        leverage: 3,
-        pnl: Math.round(pnlPct * basePrice * 0.1 * 100) / 100,
-        pnlPercent: Math.round(pnlPct * 100) / 100,
-        riskReward: isWin ? 2 + Math.random() * 2 : 0.5 + Math.random(),
-        quality: qualities[Math.floor(Math.random() * qualities.length)],
-        regime: Math.random() > 0.5 ? 'TRENDING' : 'RANGING',
-        mae: Math.round((0.1 + Math.random() * 0.8) * 100) / 100,
-        mfe: Math.round((0.5 + Math.random() * 3) * 100) / 100,
-        holdTime: Math.round(15 + Math.random() * 1440),
-        status: 'closed',
-        enteredAt: new Date(Date.now() - 3600000).toISOString(),
-        closedAt: new Date().toISOString(),
-        createdAt: new Date(Date.now() - 3600000).toISOString(),
-      };
-      useAppStore.getState().addTrade(trade);
-      const eng = useAppStore.getState().engine;
-      useAppStore.getState().setEngine({
-        signalsGenerated: (eng.signalsGenerated || 0) + 1,
-        signalsExecuted: (eng.signalsExecuted || 0) + 1,
-        totalPnl: (eng.totalPnl || 0) + trade.pnl,
-      });
-    }, 15000);
-    return () => clearInterval(interval);
-  }, [candles, selectedSymbol, setEngine]);
 
   return (
     <div className="flex flex-col h-screen bg-background">
@@ -1449,7 +1408,7 @@ function TradingTerminal() {
         </div>
         <div className="flex items-center gap-3">
           <span className="hidden sm:inline">Last update: {lastFetch > 0 ? fmtTime(lastFetch) : '—'}</span>
-          <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-profit animate-pulse" /> LIVE</span>
+          <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-profit animate-pulse" /> BINANCE</span>
         </div>
       </div>
     </div>

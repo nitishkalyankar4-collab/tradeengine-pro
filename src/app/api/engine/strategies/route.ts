@@ -1,24 +1,12 @@
 import { NextResponse } from 'next/server';
-import { runAllStrategies } from '@/lib/strategies';
+import { fetchBinanceKlines } from '@/lib/market-data';
 import { calculateAllIndicators, detectMarketRegime } from '@/lib/indicators';
-import { generateHistoricalCandles } from '@/lib/market-data';
-
-const basePrices: Record<string, number> = {
-  BTCUSDT: 67542.18, ETHUSDT: 3451.37, SOLUSDT: 172.84,
-};
-
-const volatilityMap: Record<string, number> = {
-  '1m': 0.001, '5m': 0.002, '15m': 0.003, '1h': 0.005, '4h': 0.008, '1d': 0.015,
-};
-
-const intervalMs: Record<string, number> = {
-  '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000, '4h': 14400000, '1d': 86400000,
-};
+import { runAllStrategies } from '@/lib/strategies';
 
 const cache = new Map<string, { data: unknown; ts: number }>();
 function getCached(key: string) {
   const e = cache.get(key);
-  if (e && Date.now() - e.ts < 8000) return e.data;
+  if (e && Date.now() - e.ts < 30000) return e.data;
   return null;
 }
 function setCache(key: string, data: unknown) {
@@ -35,11 +23,8 @@ export async function GET(request: Request) {
     const cached = getCached(cacheKey);
     if (cached) return NextResponse.json(cached);
 
-    const basePrice = basePrices[symbol] || 67542.18;
-    const volatility = volatilityMap[timeframe] || 0.003;
-    const interval = intervalMs[timeframe] || 900000;
-
-    const candles = generateHistoricalCandles(basePrice, 200, interval, volatility);
+    // Fetch real candle data from Binance
+    const candles = await fetchBinanceKlines(symbol, timeframe, 200);
     const indicators = calculateAllIndicators(candles);
 
     if (!indicators) {

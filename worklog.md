@@ -151,12 +151,14 @@ The institutional-grade automated crypto futures trading engine is fully built a
 
 ### Current State Assessment
 - All 5 terminal tabs working: Chart, Signals, Risk, Performance, Journal
-- Real-time data simulation running (candle data refreshes every 4s)
-- All API routes functional: market-data, strategies, risk, performance
+- **Real-time Binance data** for candlestick charts, order books, and strategy signals (no mock data)
+- All API routes functional with real data sources: Binance (candles/OB), CoinGecko (market), SQLite (trades/risk/perf), LLM (analysis/setups)
+- Risk and performance metrics computed from real database trades (safe defaults when no trades exist)
 - Professional dark terminal design with glass-card effects
 - Mobile responsive with compact information layout
 - Kill switch feature implemented in Risk tab
-- Candlestick chart now properly renders OHLCV with wicks, bodies, EMA/BB overlays, volume, crosshair
+- Candlestick chart renders OHLCV with wicks, bodies, EMA/BB overlays, volume, crosshair
+- Status bar shows "BINANCE" data source indicator
 
 ### Completed Modifications
 - Rewrote entire app from trading mentor to institutional trading engine
@@ -164,7 +166,7 @@ The institutional-grade automated crypto futures trading engine is fully built a
 - New strategy engine with 4 strategies (Trend Following, Mean Reversion, Breakout, SMC)
 - New API infrastructure under /api/engine/*
 - Custom SVG candlestick chart with proper OHLCV rendering
-- Real-time data simulation
+- **Removed ALL mock data** — now uses real Binance API for candles + order book, real DB for trades/risk/perf
 - Phase 1 QA audit completed with all critical/high bugs fixed
 
 ### Unresolved Issues / Next Phase Recommendations
@@ -199,3 +201,27 @@ Stage Summary:
 - All array/index safety guards added for empty candle data
 - Chart confirmed rendering correctly with VLM visual verification
 - Files changed: src/app/page.tsx (4 edits in CandlestickChartPanel)
+
+---
+Task ID: remove-mock-data
+Agent: main
+Task: Delete ALL mock/simulated data and replace with real data sources
+
+Work Log:
+- Comprehensive audit identified: 4 mock generators in market-data.ts, 2 seededRandom() in risk/performance routes, 1 client-side fake trade generator in page.tsx, mock fallback in /api/market
+- Rewrote `src/lib/market-data.ts`: deleted `generateHistoricalCandles`, `generateNextCandle`, `generateOrderBook`, `generateMockTrades` — replaced with `fetchBinanceKlines()` and `fetchBinanceOrderBook()` using Binance public API (no API key needed)
+- Rewrote `src/app/api/engine/market-data/route.ts`: removed all mock code, now fetches real candles from Binance + real order book, computes indicators on real data, cache TTL 10s
+- Rewrote `src/app/api/engine/strategies/route.ts`: removed all mock code, now fetches real candles from Binance, runs strategies on real data, cache TTL 30s
+- Rewrote `src/app/api/engine/risk/route.ts`: removed `seededRandom()` and `generateMockTrades()`, now queries real closed trades from SQLite via Prisma, returns safe defaults when no trades exist, computes Sharpe/Sortino/Calmar from real PnL
+- Rewrote `src/app/api/engine/performance/route.ts`: removed `seededRandom()`, now queries real closed trades from SQLite, builds equity curve from real data, computes CAGR from actual date span
+- Rewrote `src/app/api/market/route.ts`: removed `getMockMarketData()` fallback (84 lines of hardcoded prices), returns empty array with 502 status on CoinGecko failure
+- Updated `src/app/page.tsx`: removed 48-line fake trade generator (Math.random every 15s), removed engine counters pollution, changed status bar from "LIVE" to "BINANCE", adjusted polling intervals (15s market, 30s strategies, 60s risk, 120s performance) for Binance rate limits
+- Zero lint errors after all changes
+- Verified all APIs return real data: Binance candlesticks (~$76K BTC), real order book with 15 bid/ask levels, strategies on real data, risk/performance return safe defaults when no DB trades
+
+Stage Summary:
+- ALL mock/simulated data completely removed from the project
+- Real Binance public API provides candlestick charts, order books, and strategy analysis
+- Risk and performance metrics computed from real database trades only
+- No Math.random() remains anywhere in data generation code
+- Status bar correctly shows "BINANCE" data source indicator
