@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model TradingProfile {
+  id                  String   @id @default(cuid())
+  accountBalance      Float    @default(0)
+  targetBalance       Float    @default(0)
+  timelineDays        Int      @default(30)
+  riskPerTrade        Float    @default(2.0)
+  maxTotalLoss        Float    @default(20.0)
+  tradesPerDay        Int      @default(3)
+  tradingStyle        String   @default("day_trading")
+  experienceLevel     String   @default("beginner")
+  exchange            String   @default("binance")
+  leverage            Float    @default(5.0)
+  emotionalTolerance  String   @default("medium")
+  tradingHours        String   @default("{}")
+  traderPersonality   String   @default("day_trader")
+  preferredCoins      String   @default("[]")
+  onboardingComplete  Boolean  @default(false)
+  currentBalance      Float    @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  trades       Trade[]
+  tradingPlan  TradingPlan?
+  analyses     DailyAnalysis[]
+}
+
+model TradingPlan {
+  id                  String   @id @default(cuid())
+  profileId           String   @unique
+  expectedTrades      Int      @default(0)
+  avgProfitPerTrade   Float    @default(0)
+  maxAcceptableLosses Int      @default(5)
+  requiredWinRate     Float    @default(55)
+  dailyTarget         Float    @default(0)
+  weeklyTarget        Float    @default(0)
+  riskRules           String   @default("{}")
+  tradingSchedule     String   @default("{}")
+  avoidConditions     String   @default("{}")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  profile             TradingProfile @relation(fields: [profileId], references: [id])
+}
+
+model TradeSetup {
+  id                  String   @id @default(cuid())
+  profileId           String   @default("default")
+  asset               String   @default("")
+  direction           String   @default("long")
+  entryPrice          Float    @default(0)
+  stopLoss            Float    @default(0)
+  takeProfit          Float    @default(0)
+  riskRewardRatio     String   @default("1:2")
+  positionSizeUSD     Float    @default(0)
+  positionSizeCrypto  Float    @default(0)
+  leverageRecommended Float    @default(1)
+  riskAmount          Float    @default(0)
+  confidence          Float    @default(0)
+  confidenceLabel     String   @default("medium")
+  primaryTimeframe    String   @default("1h")
+  expectedDuration    String   @default("")
+  reason              String   @default("")
+  planB               String   @default("")
+  marketContext       String   @default("")
+  entryInstructions   String   @default("")
+  status              String   @default("pending")
+  createdAt           DateTime @default(now())
+
+  trade               Trade?
+}
+
+model Trade {
+  id                  String   @id @default(cuid())
+  setupId             String?   @unique
+  profileId           String   @default("default")
+  asset               String   @default("")
+  direction           String   @default("long")
+  plannedEntry        Float    @default(0)
+  actualEntry         Float    @default(0)
+  exitPrice           Float    @default(0)
+  stopLoss            Float    @default(0)
+  takeProfit          Float    @default(0)
+  positionSizeUSD     Float    @default(0)
+  leverage            Float    @default(1)
+  pnl                 Float    @default(0)
+  pnlPercent          Float    @default(0)
+  reason              String   @default("")
+  whatHappened        String   @default("")
+  mistakes            String   @default("")
+  emotion             String   @default("")
+  strategyUsed        String   @default("")
+  lessonsLearned      String   @default("")
+  status              String   @default("open")
+  enteredAt           DateTime?
+  closedAt            DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  profile             TradingProfile @relation(fields: [profileId], references: [id])
+  setup               TradeSetup?    @relation(fields: [setupId], references: [id])
+}
+
+model DailyAnalysis {
+  id                  String   @id @default(cuid())
+  profileId           String   @default("default")
+  date                String   @default("")
+  marketTrend         String   @default("neutral")
+  sentimentScore      Float    @default(0)
+  majorNews           String   @default("")
+  riskLevel           String   @default("medium")
+  marketStructure     String   @default("")
+  keyLevels           String   @default("{}")
+  tradingApproach     String   @default("cautious")
+  briefing            String   @default("")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  profile             TradingProfile @relation(fields: [profileId], references: [id])
+}
