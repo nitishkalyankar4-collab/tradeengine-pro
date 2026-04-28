@@ -357,11 +357,12 @@ function CandlestickChartPanel({ candles, indicators, showEMA, showBollinger, sh
   const { ema9s, ema21s, ema50s, bbU, bbM, bbL } = useMemo(() => {
     if (dc.length < 50) return { ema9s: [] as (number|null)[], ema21s: [] as (number|null)[], ema50s: [] as (number|null)[], bbU: [] as (number|null)[], bbM: [] as (number|null)[], bbL: [] as (number|null)[] };
     const closes = dc.map(c => c.close);
+    const bb = computeBBArray(closes, 20, 2);
     return {
       ema9s: computeEmaArray(closes, 9),
       ema21s: computeEmaArray(closes, 21),
       ema50s: computeEmaArray(closes, 50),
-      ...computeBBArray(closes, 20, 2),
+      bbU: bb.upper, bbM: bb.middle, bbL: bb.lower,
     };
   }, [dc]);
 
