@@ -101,37 +101,6 @@ Stage Summary:
 - Zero lint errors, successful compilation
 
 ---
-## Project Current Status
-
-The institutional-grade automated crypto futures trading engine is fully built and operational.
-
-### Current State Assessment
-- All 5 terminal tabs working: Chart, Signals, Risk, Performance, Journal
-- Real-time data simulation running (candle data refreshes every 4s)
-- All API routes functional: market-data, strategies, risk, performance
-- Professional dark terminal design with glass-card effects
-- Mobile responsive with compact information layout
-- Kill switch feature implemented in Risk tab
-
-### Completed Modifications
-- Rewrote entire app from trading mentor to institutional trading engine
-- New indicator calculation engine with 30+ indicators
-- New strategy engine with 4 strategies (Trend Following, Mean Reversion, Breakout, SMC)
-- New API infrastructure under /api/engine/*
-- New candlestick chart with indicator overlays
-- Real-time data simulation
-
-### Unresolved Issues / Next Phase Recommendations
-1. **Candlestick chart improvements**: Add proper wick rendering (currently using Bar bodies only), consider lightweight-charts library for true candlestick rendering
-2. **Backtesting engine**: Add backtesting API route with Monte Carlo simulation
-3. **WebSocket real-time data**: Create mini-service for true WebSocket price streaming instead of polling
-4. **Strategy backtesting UI**: Add backtesting controls and results visualization
-5. **Alert system**: Implement toast notifications for new signals, risk limit breaches
-6. **Enhanced journal**: Add trade notes, screenshots, emotional state tracking
-7. **Multi-symbol support**: Allow simultaneous monitoring of multiple symbols
-8. **Export functionality**: Add CSV/JSON export for trade journal and performance data
-
----
 Task ID: phase1-fixes
 Agent: main
 Task: Phase 1 Deep Scan - Execute all 6 modules of fixes
@@ -151,3 +120,60 @@ Stage Summary:
 - All API routes return deterministic, consistent data
 - Charts render correctly
 - Engine stats update properly
+
+---
+Task ID: chart-rebuild
+Agent: main
+Task: Rebuild candlestick chart with proper SVG rendering
+
+Work Log:
+- Analyzed user screenshot: chart displayed as bar chart (Recharts Bar from priceMin), no wicks, flat EMA lines (single value per candle)
+- Identified 3 root causes: (1) Recharts Bar cannot position at arbitrary Y, (2) upperWick/lowerWick calculated but never rendered, (3) indicators.ema9 is single number applied to all candles
+- Replaced entire CandlestickChartPanel (~100 lines Recharts) with custom SVG chart (~250 lines)
+- Added helper functions: computeEmaArray(), computeBBArray(), niceScale()
+- New chart features: proper OHLCV wicks + bodies at correct price Y positions, per-candle EMA 9/21/50 overlay paths, Bollinger Band filled polygon + lines, volume sub-chart, crosshair with blue price tag, OHLCV tooltip, responsive via ResizeObserver, nice Y-axis tick scaling
+- Fixed React hooks order (moved useCallback/useMemo before early return)
+- Kept RTooltip import for Performance tab AreaChart
+
+Stage Summary:
+- Candlestick chart now renders as professional TradingView-style OHLCV chart
+- Green/red candlesticks with proper wicks and bodies positioned at actual prices
+- EMA/BB lines show proper trend curves (not flat)
+- Volume bars at bottom with bullish/bearish coloring
+- Crosshair + price tag on hover
+- OHLCV data tooltip in top-left corner
+- File changed: src/app/page.tsx (CandlestickChartPanel complete rewrite)
+
+---
+## Project Current Status
+
+The institutional-grade automated crypto futures trading engine is fully built and operational.
+
+### Current State Assessment
+- All 5 terminal tabs working: Chart, Signals, Risk, Performance, Journal
+- Real-time data simulation running (candle data refreshes every 4s)
+- All API routes functional: market-data, strategies, risk, performance
+- Professional dark terminal design with glass-card effects
+- Mobile responsive with compact information layout
+- Kill switch feature implemented in Risk tab
+- Candlestick chart now properly renders OHLCV with wicks, bodies, EMA/BB overlays, volume, crosshair
+
+### Completed Modifications
+- Rewrote entire app from trading mentor to institutional trading engine
+- New indicator calculation engine with 30+ indicators
+- New strategy engine with 4 strategies (Trend Following, Mean Reversion, Breakout, SMC)
+- New API infrastructure under /api/engine/*
+- Custom SVG candlestick chart with proper OHLCV rendering
+- Real-time data simulation
+- Phase 1 QA audit completed with all critical/high bugs fixed
+
+### Unresolved Issues / Next Phase Recommendations
+1. ~~Candlestick chart improvements~~ FIXED - Now uses proper SVG rendering with wicks, bodies, overlays
+2. **Backtesting engine**: Add backtesting API route with Monte Carlo simulation
+3. **WebSocket real-time data**: Create mini-service for true WebSocket price streaming instead of polling
+4. **Strategy backtesting UI**: Add backtesting controls and results visualization
+5. **Alert system**: Implement toast notifications for new signals, risk limit breaches
+6. **Enhanced journal**: Add trade notes, screenshots, emotional state tracking
+7. **Multi-symbol support**: Allow simultaneous monitoring of multiple symbols
+8. **Export functionality**: Add CSV/JSON export for trade journal and performance data
+9. **Candlestick chart enhancements**: Add zoom/pan, more timeframe options, drawing tools

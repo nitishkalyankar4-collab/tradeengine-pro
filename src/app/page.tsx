@@ -25,7 +25,7 @@ import { Slider } from '@/components/ui/slider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import {
-  ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip,
+  Bar, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip,
   ResponsiveContainer, AreaChart, Area, Cell,
   BarChart as RechartsBarChart,
 } from 'recharts';
@@ -283,7 +283,51 @@ function OnboardingWizard() {
 }
 
 // ──────────────────────────────────────────────────────────────
-// CUSTOM CANDLESTICK CHART
+// CHART HELPERS
+// ──────────────────────────────────────────────────────────────
+function computeEmaArray(data: number[], period: number): (number | null)[] {
+  const result: (number | null)[] = [];
+  if (data.length < period) return data.map(() => null);
+  const k = 2 / (period + 1);
+  let prev = 0;
+  for (let i = 0; i < period; i++) prev += data[i];
+  prev /= period;
+  for (let i = 0; i < data.length; i++) {
+    if (i < period - 1) { result.push(null); }
+    else if (i === period - 1) { result.push(prev); }
+    else { prev = data[i] * k + prev * (1 - k); result.push(prev); }
+  }
+  return result;
+}
+
+function computeBBArray(closes: number[], period: number, mult: number) {
+  const upper: (number | null)[] = [], middle: (number | null)[] = [], lower: (number | null)[] = [];
+  for (let i = 0; i < closes.length; i++) {
+    if (i < period - 1) { upper.push(null); middle.push(null); lower.push(null); continue; }
+    const sl = closes.slice(i - period + 1, i + 1);
+    const mean = sl.reduce((s, v) => s + v, 0) / period;
+    let variance = 0;
+    for (const v of sl) variance += (v - mean) ** 2;
+    const std = Math.sqrt(variance / period);
+    upper.push(mean + mult * std); middle.push(mean); lower.push(mean - mult * std);
+  }
+  return { upper, middle, lower };
+}
+
+function niceScale(min: number, max: number, targetTicks: number): number[] {
+  const range = max - min || 1;
+  const rough = range / targetTicks;
+  const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+  const residual = rough / mag;
+  const step = residual <= 1.5 ? mag : residual <= 3 ? 2 * mag : residual <= 7 ? 5 * mag : 10 * mag;
+  const ticks: number[] = [];
+  let tick = Math.ceil(min / step) * step;
+  while (tick <= max) { ticks.push(tick); tick += step; }
+  return ticks;
+}
+
+// ──────────────────────────────────────────────────────────────
+// SVG CANDLESTICK CHART (proper OHLCV rendering)
 // ──────────────────────────────────────────────────────────────
 function CandlestickChartPanel({ candles, indicators, showEMA, showBollinger, showVolume }: {
   candles: Candle[];
@@ -292,94 +336,211 @@ function CandlestickChartPanel({ candles, indicators, showEMA, showBollinger, sh
   showBollinger: boolean;
   showVolume: boolean;
 }) {
-  const displayCandles = useMemo(() => candles.slice(-80), [candles]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [dims, setDims] = useState({ w: 800, h: 400 });
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const chartData = useMemo(() => {
-    return displayCandles.map((c, i) => {
-      const bullish = c.close >= c.open;
-      const body = Math.abs(c.close - c.open);
-      const upperWick = c.high - Math.max(c.open, c.close);
-      const lowerWick = Math.min(c.open, c.close) - c.low;
-      return {
-        time: fmtTime(c.time),
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume,
-        bullish,
-        body: Number(body.toFixed(2)),
-        upperWick: Number(upperWick.toFixed(2)),
-        lowerWick: Number(lowerWick.toFixed(2)),
-        bottom: Number(Math.min(c.open, c.close).toFixed(2)),
-        ema9: indicators?.ema9,
-        ema21: indicators?.ema21,
-        ema50: indicators?.ema50,
-        bbUpper: indicators?.bollingerUpper,
-        bbMiddle: indicators?.bollingerMiddle,
-        bbLower: indicators?.bollingerLower,
-      };
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setDims({ w: Math.round(width), h: Math.round(height) });
     });
-  }, [displayCandles, indicators]);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  if (chartData.length === 0) {
-    return <div className="flex items-center justify-center h-[400px] text-muted-foreground"><Skeleton className="h-full w-full" /></div>;
+  const dc = useMemo(() => candles.slice(-80), [candles]);
+
+  // Per-candle indicator arrays
+  const { ema9s, ema21s, ema50s, bbU, bbM, bbL } = useMemo(() => {
+    if (dc.length < 50) return { ema9s: [] as (number|null)[], ema21s: [] as (number|null)[], ema50s: [] as (number|null)[], bbU: [] as (number|null)[], bbM: [] as (number|null)[], bbL: [] as (number|null)[] };
+    const closes = dc.map(c => c.close);
+    return {
+      ema9s: computeEmaArray(closes, 9),
+      ema21s: computeEmaArray(closes, 21),
+      ema50s: computeEmaArray(closes, 50),
+      ...computeBBArray(closes, 20, 2),
+    };
+  }, [dc]);
+
+  // Layout
+  const mg = { t: 10, r: 62, b: showVolume ? 30 : 24, l: 8 };
+  const volH = showVolume ? 55 : 0;
+  const priceH = dims.h - mg.t - mg.b - volH - 4;
+  const cW = dims.w - mg.l - mg.r;
+  const cLen = dc.length;
+
+  // Price & volume range
+  const pMin = Math.min(...dc.map(c => c.low)) * 0.9995;
+  const pMax = Math.max(...dc.map(c => c.high)) * 1.0005;
+  const pRange = pMax - pMin || 1;
+  const vMax = Math.max(...dc.map(c => c.volume)) || 1;
+
+  // Scale functions
+  const yP = useCallback((p: number) => mg.t + priceH * (1 - (p - pMin) / pRange), [mg.t, priceH, pMin, pRange]);
+  const xI = useCallback((i: number) => mg.l + (i / (cLen - 1)) * cW, [mg.l, cW, cLen]);
+  const yV = useCallback((v: number) => mg.t + priceH + 4 + volH * (1 - v / vMax), [mg.t, priceH, volH, vMax]);
+
+  // Candle geometry
+  const candleW = Math.max(1, (cW / cLen) * 0.65);
+  const halfW = candleW / 2;
+
+  // Y-axis ticks
+  const yTicks = useMemo(() => niceScale(pMin, pMax, 6), [pMin, pMax]);
+
+  // X-axis time labels
+  const xLabels = useMemo(() => {
+    const labels: { i: number; label: string }[] = [];
+    const interval = Math.max(1, Math.floor(cLen / 8));
+    for (let i = 0; i < cLen; i += interval) labels.push({ i, label: fmtTime(dc[i].time) });
+    if (labels[labels.length - 1]?.i !== cLen - 1) labels.push({ i: cLen - 1, label: fmtTime(dc[cLen - 1].time) });
+    return labels;
+  }, [dc, cLen]);
+
+  // SVG path builder for indicator lines
+  const buildPath = useCallback((arr: (number | null)[]) => {
+    const pts: string[] = [];
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i] != null) pts.push(`${xI(i)},${yP(arr[i]!)}`);
+    }
+    return pts.length > 0 ? `M${pts.join('L')}` : '';
+  }, [xI, yP]);
+
+  const ema9Path = showEMA ? buildPath(ema9s) : '';
+  const ema21Path = showEMA ? buildPath(ema21s) : '';
+  const ema50Path = showEMA ? buildPath(ema50s) : '';
+  const bbUpPath = showBollinger ? buildPath(bbU) : '';
+  const bbMidPath = showBollinger ? buildPath(bbM) : '';
+  const bbLoPath = showBollinger ? buildPath(bbL) : '';
+
+  // BB fill polygon
+  const bbFill = useMemo(() => {
+    if (!showBollinger || bbU.length < 2) return '';
+    const upPts: string[] = [], loPts: string[] = [];
+    for (let i = 0; i < bbU.length; i++) {
+      if (bbU[i] != null && bbL[i] != null) { upPts.push(`${xI(i)},${yP(bbU[i]!)}`); loPts.push(`${xI(i)},${yP(bbL[i]!)}`); }
+    }
+    return upPts.length > 1 ? `M${upPts.join('L')}L${loPts.reverse().join('L')}Z` : '';
+  }, [showBollinger, bbU, bbL, xI, yP]);
+
+  const hoveredCandle = hoverIdx != null && hoverIdx < cLen ? dc[hoverIdx] : null;
+
+  if (dc.length < 2 || cW < 10) {
+    return <div className="flex items-center justify-center h-[400px]"><Skeleton className="h-full w-full" /></div>;
   }
 
-  const allHighs = chartData.map((d) => d.high);
-  const allLows = chartData.map((d) => d.low);
-  const priceMin = Math.min(...allLows) * 0.999;
-  const priceMax = Math.max(...allHighs) * 1.001;
-
   return (
-    <div className="space-y-1">
-      <ResponsiveContainer width="100%" height={showVolume ? 300 : 360}>
-        <ComposedChart data={chartData} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="oklch(1 0 0 / 6%)" />
-          <XAxis dataKey="time" tick={{ fill: 'oklch(0.63 0.01 260)', fontSize: 10 }} interval="preserveStartEnd" />
-          <YAxis domain={[priceMin, priceMax]} tick={{ fill: 'oklch(0.63 0.01 260)', fontSize: 10 }} tickFormatter={(v) => fmt(v, 0)} width={60} />
-          <RTooltip contentStyle={{ background: 'oklch(0.12 0.005 260)', border: '1px solid oklch(1 0 0 / 8%)', borderRadius: 8, fontSize: 12 }}
-            labelStyle={{ color: 'oklch(0.93 0.01 260)' }}
-            itemStyle={{ color: 'oklch(0.93 0.01 260)' }}
-            formatter={(value: number, name: string) => [fmt(value), name]}
-          />
-          {/* Bollinger Bands */}
-          {showBollinger && indicators?.bollingerUpper && (
-            <>
-              <Line dot={false} stroke="oklch(0.63 0.01 260)" strokeWidth={0.5} strokeDasharray="4 2" dataKey="bbUpper" name="BB Upper" />
-              <Line dot={false} stroke="oklch(0.63 0.01 260)" strokeWidth={0.5} strokeDasharray="4 2" dataKey="bbLower" name="BB Lower" />
-              <Line dot={false} stroke="oklch(0.63 0.01 260)" strokeWidth={0.5} strokeDasharray="2 2" dataKey="bbMiddle" name="BB Mid" />
-            </>
-          )}
-          {/* EMA Lines */}
-          {showEMA && indicators?.ema9 && (
-            <>
-              <Line dot={false} stroke="oklch(0.77 0.15 70)" strokeWidth={1} dataKey="ema9" name="EMA 9" />
-              <Line dot={false} stroke="oklch(0.7 0.15 250)" strokeWidth={1} dataKey="ema21" name="EMA 21" />
-              <Line dot={false} stroke="oklch(0.65 0.22 25)" strokeWidth={1} dataKey="ema50" name="EMA 50" />
-            </>
-          )}
-          {/* Candle bodies */}
-          <Bar dataKey="body" stackId="candles" isAnimationActive={false} baseValue={priceMin}>
-            {chartData.map((entry, idx) => (
-              <Cell key={idx} fill={entry.bullish ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
-            ))}
-          </Bar>
-        </ComposedChart>
-      </ResponsiveContainer>
-      {/* Volume sub-chart */}
-      {showVolume && (
-        <ResponsiveContainer width="100%" height={60}>
-          <RechartsBarChart data={chartData} margin={{ top: 0, right: 4, left: 4, bottom: 0 }}>
-            <XAxis dataKey="time" hide />
-            <YAxis hide />
-            <Bar dataKey="volume" isAnimationActive={false}>
-              {chartData.map((entry, idx) => (
-                <Cell key={idx} fill={entry.bullish ? 'oklch(0.72 0.19 165 / 40%)' : 'oklch(0.65 0.22 25 / 40%)'} />
-              ))}
-            </Bar>
-          </RechartsBarChart>
-        </ResponsiveContainer>
+    <div ref={containerRef} className="relative w-full" style={{ height: showVolume ? 380 : 320 }}>
+      <svg width={dims.w} height={dims.h} className="select-none overflow-hidden">
+        {/* Horizontal grid */}
+        {yTicks.map(price => (
+          <line key={price} x1={mg.l} y1={yP(price)} x2={dims.w - mg.r} y2={yP(price)}
+            stroke="oklch(1 0 0 / 6%)" strokeDasharray="3 3" />
+        ))}
+
+        {/* Volume separator */}
+        {showVolume && <line x1={mg.l} y1={mg.t + priceH + 2} x2={dims.w - mg.r} y2={mg.t + priceH + 2}
+          stroke="oklch(1 0 0 / 10%)" />}
+
+        {/* Bollinger fill */}
+        {bbFill && <path d={bbFill} fill="oklch(0.63 0.01 260 / 5%)" />}
+
+        {/* BB lines */}
+        {bbUpPath && <path d={bbUpPath} fill="none" stroke="oklch(0.63 0.01 260)" strokeWidth={0.7} strokeDasharray="4 2" />}
+        {bbMidPath && <path d={bbMidPath} fill="none" stroke="oklch(0.63 0.01 260)" strokeWidth={0.5} strokeDasharray="2 2" />}
+        {bbLoPath && <path d={bbLoPath} fill="none" stroke="oklch(0.63 0.01 260)" strokeWidth={0.7} strokeDasharray="4 2" />}
+
+        {/* EMA lines */}
+        {ema9Path && <path d={ema9Path} fill="none" stroke="oklch(0.77 0.15 70)" strokeWidth={1} />}
+        {ema21Path && <path d={ema21Path} fill="none" stroke="oklch(0.7 0.15 250)" strokeWidth={1} />}
+        {ema50Path && <path d={ema50Path} fill="none" stroke="oklch(0.65 0.22 25)" strokeWidth={1} />}
+
+        {/* Candles: wicks + bodies */}
+        {dc.map((c, i) => {
+          const bull = c.close >= c.open;
+          const x = xI(i);
+          const color = bull ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)';
+          const bodyTop = yP(Math.max(c.open, c.close));
+          const bodyBot = yP(Math.min(c.open, c.close));
+          const bH = Math.max(bodyBot - bodyTop, 0.5);
+          return (
+            <g key={i}>
+              <line x1={x} y1={yP(c.high)} x2={x} y2={yP(c.low)} stroke={color} strokeWidth={1} />
+              <rect x={x - halfW} y={bodyTop} width={candleW} height={bH} fill={color} rx={0.5} />
+            </g>
+          );
+        })}
+
+        {/* Volume bars */}
+        {showVolume && dc.map((c, i) => {
+          const x = xI(i);
+          const bull = c.close >= c.open;
+          const vTop = yV(c.volume);
+          const vBot = mg.t + priceH + 4 + volH;
+          const vH = Math.max(vBot - vTop, 0.5);
+          return (
+            <rect key={`v${i}`} x={x - halfW} y={vTop} width={candleW} height={vH}
+              fill={bull ? 'oklch(0.72 0.19 165 / 40%)' : 'oklch(0.65 0.22 25 / 40%)'} />
+          );
+        })}
+
+        {/* Crosshair */}
+        {hoveredCandle && hoverIdx != null && (
+          <>
+            <line x1={xI(hoverIdx)} y1={mg.t} x2={xI(hoverIdx)} y2={mg.t + priceH}
+              stroke="oklch(1 0 0 / 15%)" strokeWidth={1} pointerEvents="none" />
+            <line x1={mg.l} y1={yP(hoveredCandle.close)} x2={dims.w - mg.r} y2={yP(hoveredCandle.close)}
+              stroke="oklch(1 0 0 / 15%)" strokeWidth={1} pointerEvents="none" />
+            {/* Price tag on Y axis */}
+            <rect x={dims.w - mg.r + 1} y={yP(hoveredCandle.close) - 10} width={mg.r - 3} height={20} rx={3}
+              fill="oklch(0.55 0.15 250)" />
+            <text x={dims.w - mg.r + (mg.r - 1) / 2} y={yP(hoveredCandle.close) + 1}
+              fill="white" fontSize={10} textAnchor="middle" dominantBaseline="middle" fontFamily="monospace">
+              {fmt(hoveredCandle.close, hoveredCandle.close > 100 ? 1 : 3)}
+            </text>
+          </>
+        )}
+
+        {/* Y-axis labels */}
+        {yTicks.map(price => (
+          <text key={price} x={dims.w - mg.r + 4} y={yP(price)} fill="oklch(0.63 0.01 260)" fontSize={10}
+            dominantBaseline="middle" fontFamily="monospace">
+            {fmt(price, price > 100 ? 0 : 2)}
+          </text>
+        ))}
+
+        {/* X-axis time labels */}
+        {xLabels.map(({ i, label }) => (
+          <text key={i} x={xI(i)} y={dims.h - 6} fill="oklch(0.63 0.01 260)" fontSize={9} textAnchor="middle">
+            {label}
+          </text>
+        ))}
+
+        {/* Invisible hover capture area */}
+        <rect x={mg.l} y={mg.t} width={cW} height={priceH + volH + 4} fill="transparent"
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const idx = Math.round(((mx - mg.l) / cW) * (cLen - 1));
+            if (idx >= 0 && idx < cLen) setHoverIdx(idx);
+          }}
+          onMouseLeave={() => setHoverIdx(null)} />
+      </svg>
+
+      {/* OHLCV Tooltip overlay */}
+      {hoveredCandle && (
+        <div className="absolute top-2 left-2 z-10 bg-[oklch(0.12_0.005_260/95%)] border border-[oklch(1_0_0/8%)] rounded-lg px-3 py-2 text-xs font-mono pointer-events-none backdrop-blur-sm">
+          <div className="text-[oklch(0.93_0.01_260)] mb-1">{fmtTime(hoveredCandle.time)}</div>
+          <div className="flex gap-3">
+            <span>O <span className="text-foreground">{fmt(hoveredCandle.open, hoveredCandle.open > 100 ? 1 : 3)}</span></span>
+            <span>H <span className="text-profit">{fmt(hoveredCandle.high, hoveredCandle.high > 100 ? 1 : 3)}</span></span>
+            <span>L <span className="text-loss">{fmt(hoveredCandle.low, hoveredCandle.low > 100 ? 1 : 3)}</span></span>
+            <span>C <span className="text-foreground">{fmt(hoveredCandle.close, hoveredCandle.close > 100 ? 1 : 3)}</span></span>
+          </div>
+          <div className="text-[oklch(0.63_0.01_260)] mt-0.5">Vol: {fmtVolume(hoveredCandle.volume)}</div>
+        </div>
       )}
     </div>
   );
