@@ -263,7 +263,7 @@ interface AppState {
 
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
-  terminalTab: 'chart' | 'signals' | 'risk' | 'performance' | 'journal';
+  terminalTab: 'chart' | 'signals' | 'analysis' | 'risk' | 'performance' | 'journal';
   setTerminalTab: (tab: AppState['terminalTab']) => void;
 }
 

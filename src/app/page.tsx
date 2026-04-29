@@ -12,6 +12,7 @@ import {
   Power, Filter, SortAsc, SortDesc,
   BarChart2, Gauge, Waves,
   GitBranch, Radio, Signal, History, DollarSign,
+  Plus, Info, ArrowUp, ArrowDown, TrendingDown,
 } from 'lucide-react';
 import { useAppStore, type Candle, type StrategySignal, type RiskState, type PerformanceMetrics, type EngineState, type TradeData, type OrderBookLevel } from '@/lib/store';
 
@@ -30,6 +31,8 @@ import {
   BarChart as RechartsBarChart,
 } from 'recharts';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 
 // ──────────────────────────────────────────────────────────────
 // HELPERS
@@ -787,6 +790,231 @@ function SignalsTab() {
 }
 
 // ──────────────────────────────────────────────────────────────
+// AI ANALYSIS TAB
+// ──────────────────────────────────────────────────────────────
+interface AIAnalysis {
+  trend: 'bullish' | 'bearish' | 'neutral';
+  confidence: number;
+  summary: string;
+  support: number[];
+  resistance: number[];
+  recommendations: string[];
+  analysis: string;
+}
+
+function mapApiResponse(raw: any): AIAnalysis {
+  const keyLevels = raw.keyLevels || {};
+  const support = Array.isArray(keyLevels.support)
+    ? keyLevels.support.map((s: any) => parseFloat(String(s))).filter((n: number) => !isNaN(n))
+    : [];
+  const resistance = Array.isArray(keyLevels.resistance)
+    ? keyLevels.resistance.map((s: any) => parseFloat(String(s))).filter((n: number) => !isNaN(n))
+    : [];
+  return {
+    trend: ['bullish', 'bearish', 'neutral'].includes(raw.trend) ? raw.trend : 'neutral',
+    confidence: typeof raw.confidence === 'number' ? Math.round(raw.confidence * 100) : 50,
+    summary: raw.recommendation || raw.analysis?.slice(0, 120) || 'Analysis generated.',
+    support,
+    resistance,
+    recommendations: raw.recommendation ? raw.recommendation.split(/\.(?:\s|$)/).filter(Boolean).map((s: string) => s.trim()) : [],
+    analysis: raw.analysis || 'No analysis available.',
+  };
+}
+
+function AnalysisTab() {
+  const selectedSymbol = useAppStore((s) => s.selectedSymbol);
+  const selectedTimeframe = useAppStore((s) => s.selectedTimeframe);
+  const indicators = useAppStore((s) => s.indicators);
+  const [analysis, setAnalysis] = useState<AIAnalysis | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasAutoFetched = useRef(false);
+
+  const generateAnalysis = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai-analysis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: selectedSymbol,
+          timeframe: selectedTimeframe,
+          indicators,
+        }),
+      });
+      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      const data = await res.json();
+      setAnalysis(mapApiResponse(data));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate analysis');
+      toast.error('Analysis failed');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedSymbol, selectedTimeframe, indicators]);
+
+  // Auto-generate on first open
+  useEffect(() => {
+    if (!hasAutoFetched.current) {
+      hasAutoFetched.current = true;
+      generateAnalysis();
+    }
+  }, [generateAnalysis]);
+
+  const trendColor = analysis?.trend === 'bullish' ? 'text-profit bg-profit/10 border-profit/30'
+    : analysis?.trend === 'bearish' ? 'text-loss bg-loss/10 border-loss/30'
+    : 'text-muted-foreground bg-muted border-border';
+
+  return (
+    <div className="space-y-4 h-full overflow-auto">
+      {/* Header with generate button */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Brain className="size-4 text-purple-400" />
+          <span className="text-sm font-semibold">AI Market Analysis</span>
+        </div>
+        <Button size="sm" onClick={generateAnalysis} disabled={loading}>
+          {loading ? <RefreshCw className="size-3.5 mr-1.5 animate-spin" /> : <Zap className="size-3.5 mr-1.5" />}
+          {loading ? 'Analyzing...' : 'Generate Analysis'}
+        </Button>
+      </div>
+
+      {/* Loading skeleton */}
+      {loading && !analysis && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[1, 2].map((i) => (
+              <Skeleton key={i} className="h-32 rounded-lg" />
+            ))}
+          </div>
+          <Skeleton className="h-48 rounded-lg" />
+          <Skeleton className="h-24 rounded-lg" />
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <Card className="bg-loss/5 border-loss/20">
+          <CardContent className="p-4 flex items-center gap-3">
+            <AlertTriangle className="size-5 text-loss shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-loss">Analysis Failed</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{error}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Analysis content */}
+      {analysis && !loading && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+          {/* Trend + Confidence row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Trend Badge Card */}
+            <Card className="bg-surface border-border">
+              <CardContent className="p-4 space-y-3">
+                <div className="text-xs text-muted-foreground font-medium">Market Trend</div>
+                <Badge className={`${trendColor} text-sm font-bold px-3 py-1 border capitalize`}>
+                  {analysis.trend === 'bullish' && <TrendingUp className="size-3.5 mr-1.5" />}
+                  {analysis.trend === 'bearish' && <TrendingDown className="size-3.5 mr-1.5" />}
+                  {analysis.trend}
+                </Badge>
+                <p className="text-sm text-muted-foreground leading-relaxed">{analysis.summary}</p>
+              </CardContent>
+            </Card>
+
+            {/* Confidence Meter */}
+            <Card className="bg-surface border-border">
+              <CardContent className="p-4 space-y-3">
+                <div className="text-xs text-muted-foreground font-medium">Confidence Level</div>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1">
+                    <Progress value={analysis.confidence} className="h-3" />
+                  </div>
+                  <span className="text-lg font-bold font-mono text-foreground">{analysis.confidence}%</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {analysis.confidence >= 75 ? 'Strong conviction — multiple indicators aligned' :
+                   analysis.confidence >= 50 ? 'Moderate conviction — mixed signals present' :
+                   'Low conviction — high uncertainty in current conditions'}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Support / Resistance Grid */}
+          <Card className="bg-surface border-border">
+            <CardHeader className="p-3 pb-2">
+              <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+                <Target className="size-3.5" /> Key Levels
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-3 pt-0">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <div className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Support</div>
+                  {(analysis.support || []).map((level, i) => (
+                    <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-profit/5 border border-profit/10">
+                      <span className="text-xs text-profit font-medium">S{i + 1}</span>
+                      <span className="text-sm font-mono font-bold text-profit">
+                        ${level > 100 ? level.toLocaleString('en-US', { maximumFractionDigits: 1 }) : level.toFixed(3)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  <div className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Resistance</div>
+                  {(analysis.resistance || []).map((level, i) => (
+                    <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-loss/5 border border-loss/10">
+                      <span className="text-xs text-loss font-medium">R{i + 1}</span>
+                      <span className="text-sm font-mono font-bold text-loss">
+                        ${level > 100 ? level.toLocaleString('en-US', { maximumFractionDigits: 1 }) : level.toFixed(3)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Full Analysis Text */}
+          <Card className="bg-surface border-border">
+            <CardHeader className="p-3 pb-2">
+              <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+                <Activity className="size-3.5" /> Detailed Analysis
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-3 pt-0">
+              <div className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{analysis.analysis}</div>
+            </CardContent>
+          </Card>
+
+          {/* Strategy Recommendations */}
+          {analysis.recommendations.length > 0 && (
+            <Card className="bg-surface border-border">
+              <CardHeader className="p-3 pb-2">
+                <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+                  <Zap className="size-3.5" /> Strategy Recommendations
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-3 pt-0 space-y-2">
+                {analysis.recommendations.map((rec, i) => (
+                  <div key={i} className="flex items-start gap-2 text-sm">
+                    <span className="text-primary font-bold mt-0.5">→</span>
+                    <span className="text-muted-foreground">{rec}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────
 // RISK TAB
 // ──────────────────────────────────────────────────────────────
 function RiskTab() {
@@ -807,6 +1035,9 @@ function RiskTab() {
     }
   };
 
+  const isRiskEmpty = risk.dailyPnl === 0 && risk.weeklyPnl === 0 && risk.monthlyPnl === 0
+    && risk.totalTrades === 0 && risk.maxDrawdown === 0 && risk.var95 === 0;
+
   const pnlCard = (label: string, value: number, sub: string) => (
     <div className="rounded-lg bg-surface p-3 space-y-1">
       <div className="text-[11px] text-muted-foreground">{label}</div>
@@ -826,6 +1057,19 @@ function RiskTab() {
 
   return (
     <div className="space-y-4 h-full overflow-auto">
+      {/* Empty state hint when no trading activity */}
+      {isRiskEmpty && (
+        <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}>
+          <div className="flex items-center gap-3 rounded-lg bg-blue-500/5 border border-blue-500/15 px-4 py-3">
+            <Info className="size-4 text-blue-400 shrink-0" />
+            <div>
+              <p className="text-xs font-medium text-blue-300">No trading activity yet</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Risk metrics will populate as you execute trades.</p>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
       {/* Kill switch panel */}
       <Card className={`border-2 ${risk.killSwitchActive ? 'border-loss bg-loss/5' : 'border-border bg-surface'}`}>
         <CardContent className="p-4">
@@ -919,7 +1163,10 @@ function RiskTab() {
 // ──────────────────────────────────────────────────────────────
 function PerformanceTab() {
   const performance = useAppStore((s) => s.performance);
+  const setTerminalTab = useAppStore((s) => s.setTerminalTab);
   if (!performance) return <div className="flex items-center justify-center h-64 text-muted-foreground">Loading performance data...</div>;
+
+  const hasEquityData = (performance.equityCurve?.length ?? 0) >= 2;
 
   const metricBox = (label: string, value: string, color?: string) => (
     <div className="rounded-md bg-surface px-3 py-2 space-y-0.5">
@@ -936,7 +1183,19 @@ function PerformanceTab() {
           <CardTitle className="text-xs font-semibold flex items-center gap-1.5"><LineChart className="size-3.5" /> Equity Curve</CardTitle>
         </CardHeader>
         <CardContent className="p-2 pt-0">
-          <ResponsiveContainer width="100%" height={200}>
+          {!hasEquityData ? (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center justify-center py-12 text-center">
+              <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 mb-4">
+                <LineChart className="size-8 text-muted-foreground" />
+              </div>
+              <p className="font-semibold text-sm text-foreground">Start trading to see your performance curve</p>
+              <p className="text-xs text-muted-foreground mt-1 max-w-xs">Execute trades or add them manually to track your progress over time.</p>
+              <Button variant="outline" size="sm" className="mt-4" onClick={() => setTerminalTab('journal')}>
+                <Plus className="size-3.5 mr-1.5" /> Add Manual Trade
+              </Button>
+            </motion.div>
+          ) : (
+            <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={performance.equityCurve || []} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
               <defs>
                 <linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
@@ -951,6 +1210,7 @@ function PerformanceTab() {
               <Area type="monotone" dataKey="balance" stroke="oklch(0.72 0.19 165)" fill="url(#eqGrad)" strokeWidth={2} />
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </CardContent>
       </Card>
 
@@ -1020,11 +1280,97 @@ function PerformanceTab() {
 // ──────────────────────────────────────────────────────────────
 function JournalTab() {
   const trades = useAppStore((s) => s.trades);
+  const addTrade = useAppStore((s) => s.addTrade);
+  const selectedSymbol = useAppStore((s) => s.selectedSymbol);
   const [filterStrategy, setFilterStrategy] = useState('all');
   const [filterDir, setFilterDir] = useState('all');
   const [sortField, setSortField] = useState<'date' | 'pnl'>('date');
   const [sortAsc, setSortAsc] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [tradeForm, setTradeForm] = useState({
+    symbol: selectedSymbol,
+    direction: 'LONG' as 'LONG' | 'SHORT',
+    entryPrice: '',
+    exitPrice: '',
+    stopLoss: '',
+    takeProfit: '',
+    positionSize: '',
+    strategy: 'trend_following' as string,
+    notes: '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+
+  const resetForm = useCallback(() => {
+    setTradeForm({
+      symbol: selectedSymbol,
+      direction: 'LONG',
+      entryPrice: '',
+      exitPrice: '',
+      stopLoss: '',
+      takeProfit: '',
+      positionSize: '',
+      strategy: 'trend_following',
+      notes: '',
+    });
+  }, [selectedSymbol]);
+
+  const handleSubmitTrade = useCallback(() => {
+    if (!tradeForm.entryPrice || !tradeForm.positionSize) {
+      toast.error('Entry Price and Position Size are required');
+      return;
+    }
+    const entry = parseFloat(tradeForm.entryPrice);
+    const exit = parseFloat(tradeForm.exitPrice) || 0;
+    const sl = parseFloat(tradeForm.stopLoss) || 0;
+    const tp = parseFloat(tradeForm.takeProfit) || 0;
+    if (entry <= 0) {
+      toast.error('Entry Price must be greater than 0');
+      return;
+    }
+    if (parseFloat(tradeForm.positionSize) <= 0) {
+      toast.error('Position Size must be greater than 0');
+      return;
+    }
+
+    setSubmitting(true);
+    // Simulate brief processing
+    setTimeout(() => {
+      const pnl = exit > 0
+        ? (tradeForm.direction === 'LONG' ? exit - entry : entry - exit) * parseFloat(tradeForm.positionSize)
+        : 0;
+      const pnlPct = entry > 0 && pnl !== 0 ? (pnl / (entry * parseFloat(tradeForm.positionSize))) * 100 : 0;
+      const newTrade: TradeData = {
+        id: `manual-${Date.now()}`,
+        symbol: tradeForm.symbol,
+        direction: tradeForm.direction,
+        strategy: tradeForm.strategy as TradeData['strategy'],
+        entryPrice: entry,
+        exitPrice: exit || entry,
+        stopLoss: sl,
+        takeProfit: tp,
+        positionSize: parseFloat(tradeForm.positionSize),
+        leverage: 1,
+        pnl,
+        pnlPercent: pnlPct,
+        riskReward: sl > 0 && tp > 0 ? (Math.abs(tp - entry) / Math.abs(entry - sl)) : 0,
+        quality: 'B',
+        regime: 'RANGING',
+        mae: 0,
+        mfe: 0,
+        holdTime: 0,
+        status: exit > 0 ? 'closed' : 'open',
+        enteredAt: new Date().toISOString(),
+        closedAt: exit > 0 ? new Date().toISOString() : undefined,
+        createdAt: new Date().toISOString(),
+      };
+      addTrade(newTrade);
+      toast.success(`Trade added: ${tradeForm.symbol} ${tradeForm.direction}`);
+      setSubmitting(false);
+      setDialogOpen(false);
+      resetForm();
+    }, 300);
+  }, [tradeForm, addTrade, resetForm]);
 
   const filtered = useMemo(() => {
     let list = [...trades];
@@ -1040,8 +1386,91 @@ function JournalTab() {
 
   return (
     <div className="space-y-3 h-full overflow-auto">
-      {/* Filters */}
+      {/* Filters + Add Trade */}
       <div className="flex flex-wrap items-center gap-2">
+        <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (open) resetForm(); }}>
+          <DialogTrigger asChild>
+            <Button size="sm" className="h-7 text-xs">
+              <Plus className="size-3.5 mr-1" /> Add Trade
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="bg-background border-border max-w-md max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-sm">Add Manual Trade</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 pt-2">
+              {/* Symbol */}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Symbol</Label>
+                <Input value={tradeForm.symbol} onChange={(e) => setTradeForm((p) => ({ ...p, symbol: e.target.value }))} className="bg-surface font-mono text-sm" />
+              </div>
+              {/* Direction toggle */}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Direction</Label>
+                <div className="flex gap-2">
+                  {(['LONG', 'SHORT'] as const).map((dir) => (
+                    <button key={dir} onClick={() => setTradeForm((p) => ({ ...p, direction: dir }))}
+                      className={`flex-1 py-2 rounded-lg text-sm font-bold transition-colors border ${
+                        tradeForm.direction === dir
+                          ? dir === 'LONG' ? 'border-profit bg-profit/10 text-profit' : 'border-loss bg-loss/10 text-loss'
+                          : 'border-border text-muted-foreground hover:text-foreground'
+                      }`}>
+                      {dir === 'LONG' ? <ArrowUpRight className="size-4 mx-auto mb-0.5" /> : <ArrowDownRight className="size-4 mx-auto mb-0.5" />}
+                      {dir}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* Prices row */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Entry Price <span className="text-loss">*</span></Label>
+                  <Input type="number" step="any" value={tradeForm.entryPrice} onChange={(e) => setTradeForm((p) => ({ ...p, entryPrice: e.target.value }))} placeholder="0.00" className="bg-surface font-mono text-sm" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Exit Price</Label>
+                  <Input type="number" step="any" value={tradeForm.exitPrice} onChange={(e) => setTradeForm((p) => ({ ...p, exitPrice: e.target.value }))} placeholder="0.00" className="bg-surface font-mono text-sm" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Stop Loss</Label>
+                  <Input type="number" step="any" value={tradeForm.stopLoss} onChange={(e) => setTradeForm((p) => ({ ...p, stopLoss: e.target.value }))} placeholder="0.00" className="bg-surface font-mono text-sm" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Take Profit</Label>
+                  <Input type="number" step="any" value={tradeForm.takeProfit} onChange={(e) => setTradeForm((p) => ({ ...p, takeProfit: e.target.value }))} placeholder="0.00" className="bg-surface font-mono text-sm" />
+                </div>
+              </div>
+              {/* Position Size */}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Position Size <span className="text-loss">*</span></Label>
+                <Input type="number" step="any" value={tradeForm.positionSize} onChange={(e) => setTradeForm((p) => ({ ...p, positionSize: e.target.value }))} placeholder="0.00" className="bg-surface font-mono text-sm" />
+              </div>
+              {/* Strategy */}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Strategy</Label>
+                <select value={tradeForm.strategy} onChange={(e) => setTradeForm((p) => ({ ...p, strategy: e.target.value }))}
+                  className="w-full bg-surface border border-border rounded-md px-3 py-2 text-foreground text-sm focus:outline-none focus:ring-1 focus:ring-primary">
+                  <option value="trend_following">Trend Following</option>
+                  <option value="mean_reversion">Mean Reversion</option>
+                  <option value="breakout">Breakout</option>
+                  <option value="smc">Smart Money Concepts</option>
+                </select>
+              </div>
+              {/* Notes */}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Notes</Label>
+                <Textarea value={tradeForm.notes} onChange={(e) => setTradeForm((p) => ({ ...p, notes: e.target.value }))} placeholder="Optional trade notes..." className="bg-surface text-sm resize-none" rows={3} />
+              </div>
+              {/* Submit */}
+              <Button onClick={handleSubmitTrade} disabled={submitting} className="w-full">
+                {submitting ? <RefreshCw className="size-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="size-4 mr-1.5" />}
+                {submitting ? 'Saving...' : 'Add Trade'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Filter className="size-3.5" /> Strategy:
           <select value={filterStrategy} onChange={(e) => setFilterStrategy(e.target.value)}
@@ -1140,6 +1569,66 @@ function JournalTab() {
 }
 
 // ──────────────────────────────────────────────────────────────
+// MARKET TICKER STRIP
+// ──────────────────────────────────────────────────────────────
+function MarketTickerStrip() {
+  const [tickerData, setTickerData] = useState<Record<string, { price: number; change: number }>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const fetchTicker = async () => {
+      try {
+        const results = await Promise.allSettled(
+          SYMBOLS.map(async (sym) => {
+            const res = await fetch(`/api/engine/market-data?symbol=${sym}&timeframe=1h&count=1`);
+            if (!res.ok) return null;
+            const data = await res.json();
+            return { sym, price: data.currentPrice ?? 0, change: data.change24h ?? 0 };
+          })
+        );
+        if (!mountedRef.current) return;
+        const next: Record<string, { price: number; change: number }> = {};
+        for (const r of results) {
+          if (r.status === 'fulfilled' && r.value) {
+            next[r.value.sym] = { price: r.value.price, change: r.value.change };
+          }
+        }
+        setTickerData(next);
+      } catch { /* ignore */ }
+    };
+    fetchTicker();
+    const interval = setInterval(fetchTicker, 30000);
+    return () => { clearInterval(interval); mountedRef.current = false; };
+  }, []);
+
+  return (
+    <div className="flex items-center gap-4 px-3 py-1 border-b border-border bg-[oklch(0.1_0.005_260/80%)] overflow-x-auto shrink-0 text-[11px] font-mono">
+      {SYMBOLS.map((sym) => {
+        const d = tickerData[sym];
+        if (!d || d.price <= 0) return (
+          <span key={sym} className="flex items-center gap-1.5 text-muted-foreground whitespace-nowrap">
+            <span className="font-semibold">{sym.replace('USDT', '')}</span>
+            <span className="animate-pulse">...</span>
+          </span>
+        );
+        const up = d.change >= 0;
+        return (
+          <span key={sym} className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="font-semibold text-foreground">{sym.replace('USDT', '')}</span>
+            <span className="text-foreground">${d.price > 100 ? d.price.toLocaleString('en-US', { maximumFractionDigits: 1 }) : d.price.toFixed(3)}</span>
+            <span className={`flex items-center gap-0.5 ${up ? 'text-profit' : 'text-loss'}`}>
+              {up ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+              {up ? '+' : ''}{d.change.toFixed(2)}%
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────
 // TERMINAL HEADER
 // ──────────────────────────────────────────────────────────────
 function TerminalHeader() {
@@ -1212,6 +1701,7 @@ function TerminalTabBar() {
   const tabs: { id: typeof terminalTab; label: string; icon: React.ReactNode }[] = [
     { id: 'chart', label: 'Chart', icon: <BarChart3 className="size-3.5" /> },
     { id: 'signals', label: 'Signals', icon: <Radio className="size-3.5" /> },
+    { id: 'analysis', label: 'Analysis', icon: <Brain className="size-3.5" /> },
     { id: 'risk', label: 'Risk', icon: <Shield className="size-3.5" /> },
     { id: 'performance', label: 'Perf', icon: <PieChart className="size-3.5" /> },
     { id: 'journal', label: 'Journal', icon: <BookOpen className="size-3.5" /> },
@@ -1251,6 +1741,9 @@ function TradingTerminal() {
   const setLow24h = useAppStore((s) => s.setLow24h);
   const setVolume24h = useAppStore((s) => s.setVolume24h);
   const candles = useAppStore((s) => s.candles);
+  const high24h = useAppStore((s) => s.high24h);
+  const low24h = useAppStore((s) => s.low24h);
+  const volume24h = useAppStore((s) => s.volume24h);
   const [lastFetch, setLastFetch] = useState(0);
   const mountedRef = useRef(true);
 
@@ -1390,11 +1883,13 @@ function TradingTerminal() {
 
   return (
     <div className="flex flex-col h-screen bg-background">
+      <MarketTickerStrip />
       <TerminalHeader />
       <TerminalTabBar />
       <div className="flex-1 overflow-hidden p-2 sm:p-3">
         {terminalTab === 'chart' && <ChartTab />}
         {terminalTab === 'signals' && <SignalsTab />}
+        {terminalTab === 'analysis' && <AnalysisTab />}
         {terminalTab === 'risk' && <RiskTab />}
         {terminalTab === 'performance' && <PerformanceTab />}
         {terminalTab === 'journal' && <JournalTab />}
@@ -1405,6 +1900,21 @@ function TradingTerminal() {
           <span>Symbol: <span className="text-foreground font-mono">{selectedSymbol}</span></span>
           <span>TF: <span className="text-foreground font-mono">{selectedTimeframe}</span></span>
           <span>Candles: <span className="text-foreground font-mono">{candles.length}</span></span>
+          {high24h > 0 && (
+            <span className="hidden sm:inline flex items-center gap-1">
+              <ArrowUp className="size-2.5 text-profit" /> H: <span className="text-foreground font-mono">{high24h > 100 ? fmtK(high24h).replace('$', '$') : `$${fmt(high24h, 3)}`}</span>
+            </span>
+          )}
+          {low24h > 0 && (
+            <span className="hidden sm:inline flex items-center gap-1">
+              <ArrowDown className="size-2.5 text-loss" /> L: <span className="text-foreground font-mono">{low24h > 100 ? fmtK(low24h).replace('$', '$') : `$${fmt(low24h, 3)}`}</span>
+            </span>
+          )}
+          {volume24h > 0 && (
+            <span className="hidden md:inline flex items-center gap-1">
+              <Activity className="size-2.5" /> Vol: <span className="text-foreground font-mono">{fmtVolume(volume24h)}</span>
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span className="hidden sm:inline">Last update: {lastFetch > 0 ? fmtTime(lastFetch) : '—'}</span>
