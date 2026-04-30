@@ -422,3 +422,45 @@ Stage Summary:
 7. **Multi-timeframe analysis**: Compare indicators across timeframes
 8. **Settings page**: Complete the Settings view with profile editing
 9. **Mobile app optimization**: PWA support and touch gestures
+
+---
+Task ID: 2
+Agent: full-stack-developer
+Task: Refactor monolithic page.tsx into component files
+
+Work Log:
+- Created src/components/trading/ directory with 21 component files
+- Extracted all shared helper functions and constants into helpers.tsx (fmt, fmtK, fmtPct, fmtTime, fmtDateTime, fmtHoldTime, fmtVolume, fmtSessionTime, safeFetch, SYMBOLS, TIMEFRAMES, STRATEGY_LABELS, QUALITY_COLORS, REGIME_COLORS)
+- Extracted chart computation functions into chart-helpers.ts (computeEmaArray, computeBBArray, niceScale)
+- Extracted useSessionTimer hook into session-timer.ts
+- Created MiniSparkline component (mini-sparkline.tsx)
+- Created CandlestickChartPanel component (candlestick-chart.tsx) — full SVG OHLCV chart
+- Created OrderBookPanel component (order-book.tsx) — bid/ask depth visualization
+- Created WatchlistPanel component (watchlist.tsx) — multi-symbol watchlist with sparklines
+- Created IndicatorGrid component (indicator-grid.tsx) — 12 indicator boxes
+- Created QuickTradeDialog component (quick-trade.tsx) — LONG/SHORT trade entry
+- Created ChartTab component (chart-tab.tsx) — orchestrates chart, order book, watchlist, indicator grid
+- Created SignalsTab component (signals-tab.tsx) — strategy signals with filters
+- Created AnalysisTab component (analysis-tab.tsx) — AI market analysis with AIAnalysis interface and mapApiResponse
+- Created RiskTab component (risk-tab.tsx) — risk metrics, kill switch, drawdowns
+- Created PerformanceTab component (performance-tab.tsx) — equity curve, P&L charts, metrics
+- Created JournalTab component (journal-tab.tsx) — trade journal with manual entry dialog
+- Created MarketTickerStrip component (market-ticker.tsx) — live price ticker with sparklines
+- Created TerminalHeader component (terminal-header.tsx) — symbol/timeframe selectors, status
+- Created TerminalTabBar component (terminal-tab-bar.tsx) — tab navigation with signal badges
+- Created OnboardingWizard component (onboarding.tsx) — 3-step onboarding flow
+- Created TradingTerminal + SettingsView components (trading-terminal.tsx) — main data-fetching orchestrator
+- Rewrote page.tsx as 19-line thin wrapper importing OnboardingWizard, TradingTerminal, and SettingsView
+- Renamed helpers.ts to helpers.tsx for JSX support (STRATEGY_LABELS contains React elements)
+- Verified src/components/daily-plan.tsx does NOT exist
+- Verified /api/daily-plan route does NOT exist
+- Zero lint errors after refactor
+- Dev server compiles and serves successfully (200 responses on all routes)
+
+Stage Summary:
+- page.tsx reduced from 2231 lines to 19 lines
+- 21 component files created under src/components/trading/ (totaling 2330 lines)
+- Each file is self-contained with its own imports
+- All original functionality preserved
+- Largest single file is journal-tab.tsx at 300 lines (vs 2231 before)
+- No test code added
