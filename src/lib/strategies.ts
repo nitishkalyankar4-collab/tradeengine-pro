@@ -1,5 +1,6 @@
 // ─── Multi-Strategy Trading Engine ───
-import type { Candle as OHLCV, Indicators, MarketRegime } from './indicators';
+import type { Candle as OHLCV } from './store';
+import type { Indicators, MarketRegime } from './indicators';
 import { detectMarketRegime } from './indicators';
 
 export type StrategyName = 'trend_following' | 'mean_reversion' | 'breakout' | 'smc';
@@ -284,7 +285,7 @@ export function runSMC(data: OHLCV[], indicators: Indicators, symbol: string, ti
     confidence: score / 100,
     regime: detectMarketRegime(indicators),
     timeframe,
-    indicators: { ema21, rsi14: indicators.rsi14, atr14 },
+    indicators: { ema21, rsi14: indicators.rsi14, atr14: atr },
     reasoning: reasons,
     timestamp: Date.now(),
   };

@@ -59,7 +59,7 @@ export async function GET() {
         low24h,
         volumeProfile: volumes[volumes.length - 1] > avgVolume ? 'ABOVE_AVERAGE' : 'BELOW_AVERAGE',
       },
-      recommendations: [],
+      recommendations: [] as Array<{type: string; entry: string; stopLoss: string; takeProfit: string[]; confidence: number; reasoning: string}>,
       keyLevels: {
         support: [support.toFixed(2), (low24h * 0.995).toFixed(2)],
         resistance: [resistance.toFixed(2), (high24h * 1.005).toFixed(2)],
