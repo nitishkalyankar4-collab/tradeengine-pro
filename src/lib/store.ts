@@ -364,6 +364,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'trading-engine-store',
+      skipHydration: true,
       partialize: (state) => ({
         currentView: state.currentView,
         profile: state.profile,

@@ -493,3 +493,26 @@ Stage Summary:
 - All blocking issues resolved: preview visibility, daily-plan 502
 - Files changed: src/components/trading/onboarding.tsx (added exit animations), /home/z/my-project/keepalive.sh (new)
 - The user should now be able to see the preview in the Preview Panel
+
+---
+Task ID: blank-screen-fix
+Agent: main
+Task: Fix blank/black screen — SSR hydration crash + dev server stability
+
+Work Log:
+- Step 1 (Config Revert): Cleaned next.config.ts — removed output:"standalone" and typescript.ignoreBuildErrors (no CSP headers existed, but minimized config for debugging)
+- Step 2 (Error Boundary): Created src/components/error-boundary.tsx — React class component that catches render errors and displays full error message + stack trace in red text with Reload button
+- Step 3 (SSR Fix — THE ROOT CAUSE): 
+  - Diagnosed: zustand `persist` middleware was calling localStorage.getItem() during SSR → hydration mismatch → React silently killed hydration → blank screen
+  - Fix: Added `skipHydration: true` to persist options in store.ts
+  - Fix: Rewrote page.tsx to use `useState(false)` + `useEffect(() => rehydrate())` pattern — shows "Loading..." spinner during SSR, then hydrates zustand from localStorage on client only
+  - This prevents any hydration mismatch between server HTML and client state
+- Scanned all 26 files for SSR violations — zero browser API access outside useEffect/useCallback
+- Dev server stability: sandbox kills idle processes between tool calls; keepalive.sh auto-restarts server when port 3000 is not listening
+- Verified via agent-browser + VLM: full trading terminal renders with candlestick chart, order book, market ticker, all 6 tabs, real-time Binance data
+
+Stage Summary:
+- Root cause: zustand persist middleware accessing localStorage during SSR caused hydration failure
+- Fix: skipHydration + client-side rehydrate pattern
+- Files changed: next.config.ts (cleaned), src/components/error-boundary.tsx (new), src/app/layout.tsx (wrapped with ErrorBoundary), src/app/page.tsx (rewritten with hydration guard), src/lib/store.ts (skipHydration: true)
+- Preview is now VISIBLE and FUNCTIONAL
