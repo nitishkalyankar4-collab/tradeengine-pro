@@ -516,3 +516,38 @@ Stage Summary:
 - Fix: skipHydration + client-side rehydrate pattern
 - Files changed: next.config.ts (cleaned), src/components/error-boundary.tsx (new), src/app/layout.tsx (wrapped with ErrorBoundary), src/app/page.tsx (rewritten with hydration guard), src/lib/store.ts (skipHydration: true)
 - Preview is now VISIBLE and FUNCTIONAL
+
+---
+Task ID: skills-install
+Agent: main
+Task: Install external skills from GitHub repos (superpowers + graphify)
+
+Work Log:
+- Cloned https://github.com/safishamsi/graphify.git to /tmp/graphify
+- Cloned https://github.com/obra/superpowers.git to /tmp/superpowers
+- Full security vetting of both repos (code review, script inspection, network call analysis)
+- graphify: Python knowledge graph builder with robust security module (SSRF protection, URL validation, path guards, label sanitization). No malicious code found.
+- superpowers: Well-known plugin by Jesse Vincent (obra) with 13 agent workflow skills. All scripts benign (server startup, graph rendering, test pollution finder). No security concerns.
+- Installed 13 superpowers skills to /home/z/my-project/skills/:
+  1. brainstorming - Collaborative design exploration before implementation
+  2. writing-plans - Comprehensive implementation plan creation
+  3. executing-plans - Plan execution with review checkpoints
+  4. subagent-driven-development - Dispatch fresh subagent per task with two-stage review
+  5. requesting-code-review - Code review template and workflow
+  6. receiving-code-review - Technical evaluation of review feedback
+  7. systematic-debugging - Root cause investigation before fixes
+  8. test-driven-development - TDD Red-Green-Refactor discipline
+  9. verification-before-completion - Evidence before claims, always
+  10. using-git-worktrees - Isolated git workspace management
+  11. finishing-a-development-branch - Development completion workflow
+  12. dispatching-parallel-agents - Parallel investigation of independent problems
+  13. writing-skills - Skill creation and testing methodology
+  14. using-superpowers - Skill discovery and usage meta-skill
+- Installed graphify skill: Created SKILL.md with proper frontmatter, copied AGENTS.md, ARCHITECTURE.md, Python library, and worked examples
+- All 15 new skills verified with SKILL.md present
+
+Stage Summary:
+- 15 new skills installed (13 from superpowers, 1 graphify, 1 using-superpowers meta)
+- Skills saved to /home/z/my-project/skills/
+- All skills passed security vetting - no red flags
+- Worklog updated at /home/z/my-project/worklog.md
