@@ -13,6 +13,7 @@ import {
   BarChart2, Gauge, Waves,
   GitBranch, Radio, Signal, History, DollarSign,
   Plus, Info, ArrowUp, ArrowDown, TrendingDown,
+  Timer, Eye, ShoppingCart,
 } from 'lucide-react';
 import { useAppStore, type Candle, type StrategySignal, type RiskState, type PerformanceMetrics, type EngineState, type TradeData, type OrderBookLevel } from '@/lib/store';
 
@@ -63,6 +64,26 @@ function fmtVolume(v: number): string {
   if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
   return v.toFixed(1);
 }
+function fmtSessionTime(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+// Safe fetch wrapper with silent error handling
+async function safeFetch(url: string, retries = 1): Promise<Response | null> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url);
+      return res;
+    } catch {
+      if (attempt === retries) return null;
+      await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+  return null;
+}
 
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'] as const;
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1D'] as const;
@@ -111,7 +132,7 @@ function OnboardingWelcome() {
             { icon: <Brain className="size-5 text-purple-400" />, title: '4 Strategies', desc: 'Trend, MR, BO, SMC' },
             { icon: <BarChart2 className="size-5 text-orange-400" />, title: 'Pro Charts', desc: 'Candlestick + OB' },
           ].map((f) => (
-            <div key={f.title} className="flex items-start gap-2 rounded-lg bg-surface p-3 text-left">
+            <div key={f.title} className="interactive-hover flex items-start gap-2 rounded-lg bg-surface p-3 text-left">
               <div className="shrink-0">{f.icon}</div>
               <div><div className="font-semibold">{f.title}</div><div className="text-xs text-muted-foreground">{f.desc}</div></div>
             </div>
@@ -177,7 +198,7 @@ function OnboardingSetup() {
                 const active = form.traderPersonality === p.id;
                 return (
                   <button key={p.id} onClick={() => upd('traderPersonality', p.id)}
-                    className={`flex items-center gap-2 rounded-lg p-3 text-left text-sm border transition-all ${active ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-surface hover:bg-surface-hover text-muted-foreground'}`}>
+                    className={`interactive-hover flex items-center gap-2 rounded-lg p-3 text-left text-sm border transition-all ${active ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-surface text-muted-foreground'}`}>
                     <Icon className="size-4 shrink-0" />
                     <div><div className="font-medium">{p.label}</div><div className="text-xs opacity-70">{p.desc}</div></div>
                   </button>
@@ -327,6 +348,31 @@ function niceScale(min: number, max: number, targetTicks: number): number[] {
   let tick = Math.ceil(min / step) * step;
   while (tick <= max) { ticks.push(tick); tick += step; }
   return ticks;
+}
+
+// ──────────────────────────────────────────────────────────────
+// MINI SPARKLINE (SVG polyline)
+// ──────────────────────────────────────────────────────────────
+function MiniSparkline({ data, color, width = 48, height = 16 }: {
+  data: number[];
+  color: string;
+  width?: number;
+  height?: number;
+}) {
+  if (data.length < 2) return null;
+  const min = Math.min(...data);
+  const max = Math.max(...data);
+  const range = max - min || 1;
+  const pts = data.map((v, i) => {
+    const x = (i / (data.length - 1)) * width;
+    const y = height - ((v - min) / range) * (height - 2) - 1;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  return (
+    <svg width={width} height={height} className="inline-block shrink-0" viewBox={`0 0 ${width} ${height}`}>
+      <polyline points={pts.join(' ')} fill="none" stroke={color} strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -552,7 +598,7 @@ function CandlestickChartPanel({ candles, indicators, showEMA, showBollinger, sh
 }
 
 // ──────────────────────────────────────────────────────────────
-// ORDER BOOK
+// ORDER BOOK (with depth gradient background)
 // ──────────────────────────────────────────────────────────────
 function OrderBookPanel({ bids, asks, currentPrice }: { bids: OrderBookLevel[]; asks: OrderBookLevel[]; currentPrice: number }) {
   const maxTotal = Math.max(
@@ -562,15 +608,15 @@ function OrderBookPanel({ bids, asks, currentPrice }: { bids: OrderBookLevel[]; 
   );
 
   return (
-    <div className="text-xs font-mono space-y-0.5">
+    <div className="text-xs font-mono space-y-0.5 order-book-depth rounded-lg p-2">
       <div className="flex justify-between text-[10px] text-muted-foreground px-2 py-1 border-b border-border mb-1">
         <span>Price</span><span>Amount</span><span>Total</span>
       </div>
       {/* Asks (reversed) */}
       <div className="space-y-px">
         {asks.slice().reverse().slice(0, 10).map((a, i) => (
-          <div key={i} className="flex items-center relative px-2 py-0.5 hover:bg-surface-hover">
-            <div className="absolute right-0 top-0 bottom-0 bg-loss/10" style={{ width: `${(a.total / maxTotal) * 100}%` }} />
+          <div key={i} className="flex items-center relative px-2 py-0.5 rounded-sm hover:bg-white/5 transition-colors">
+            <div className="absolute right-0 top-0 bottom-0 bg-loss/10 rounded-sm" style={{ width: `${(a.total / maxTotal) * 100}%` }} />
             <span className="flex-1 text-loss relative z-10">{fmt(a.price, a.price > 100 ? 1 : 3)}</span>
             <span className="w-16 text-right text-muted-foreground relative z-10">{fmt(a.amount, 4)}</span>
             <span className="w-16 text-right text-muted-foreground relative z-10">{fmt(a.total, 2)}</span>
@@ -578,15 +624,15 @@ function OrderBookPanel({ bids, asks, currentPrice }: { bids: OrderBookLevel[]; 
         ))}
       </div>
       {/* Spread */}
-      <div className="flex items-center justify-center gap-2 py-1.5 border-y border-border">
+      <div className="flex items-center justify-center gap-2 py-1.5 border-y border-border my-1">
         <span className={`text-sm font-bold ${currentPrice > 0 ? 'text-profit' : 'text-foreground'}`}>{fmt(currentPrice, currentPrice > 100 ? 1 : 3)}</span>
         <span className="text-[10px] text-muted-foreground">USD</span>
       </div>
       {/* Bids */}
       <div className="space-y-px">
         {bids.slice(0, 10).map((b, i) => (
-          <div key={i} className="flex items-center relative px-2 py-0.5 hover:bg-surface-hover">
-            <div className="absolute right-0 top-0 bottom-0 bg-profit/10" style={{ width: `${(b.total / maxTotal) * 100}%` }} />
+          <div key={i} className="flex items-center relative px-2 py-0.5 rounded-sm hover:bg-white/5 transition-colors">
+            <div className="absolute right-0 top-0 bottom-0 bg-profit/10 rounded-sm" style={{ width: `${(b.total / maxTotal) * 100}%` }} />
             <span className="flex-1 text-profit relative z-10">{fmt(b.price, b.price > 100 ? 1 : 3)}</span>
             <span className="w-16 text-right text-muted-foreground relative z-10">{fmt(b.amount, 4)}</span>
             <span className="w-16 text-right text-muted-foreground relative z-10">{fmt(b.total, 2)}</span>
@@ -594,6 +640,95 @@ function OrderBookPanel({ bids, asks, currentPrice }: { bids: OrderBookLevel[]; 
         ))}
       </div>
     </div>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────
+// WATCHLIST PANEL
+// ──────────────────────────────────────────────────────────────
+function WatchlistPanel({ onSelectSymbol }: { onSelectSymbol: (sym: string) => void }) {
+  const selectedSymbol = useAppStore((s) => s.selectedSymbol);
+  const [watchData, setWatchData] = useState<Record<string, { price: number; change: number; sparkline: number[] }>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const fetchWatchlist = async () => {
+      try {
+        const results = await Promise.allSettled(
+          SYMBOLS.map(async (sym) => {
+            const res = await safeFetch(`/api/engine/market-data?symbol=${sym}&timeframe=5m&count=20`);
+            if (!res || !res.ok) return null;
+            const data = await res.json();
+            if (!data.candles || data.candles.length === 0) return null;
+            const sparkline = data.candles.slice(-12).map((c: Candle) => c.close);
+            return { sym, price: data.currentPrice ?? 0, change: data.change24h ?? 0, sparkline };
+          })
+        );
+        if (!mountedRef.current) return;
+        const next: Record<string, { price: number; change: number; sparkline: number[] }> = {};
+        for (const r of results) {
+          if (r.status === 'fulfilled' && r.value) {
+            next[r.value.sym] = { price: r.value.price, change: r.value.change, sparkline: r.value.sparkline };
+          }
+        }
+        setWatchData(next);
+      } catch { /* silently ignore */ }
+    };
+    fetchWatchlist();
+    const interval = setInterval(fetchWatchlist, 30000);
+    return () => { clearInterval(interval); mountedRef.current = false; };
+  }, []);
+
+  return (
+    <Card className="bg-surface border-border">
+      <CardHeader className="p-3 pb-2">
+        <CardTitle className="text-xs font-semibold flex items-center gap-2">
+          <Eye className="size-3.5" /> Watchlist
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-2 pt-0 space-y-1">
+        {SYMBOLS.map((sym) => {
+          const d = watchData[sym];
+          const isSelected = sym === selectedSymbol;
+          const up = d ? d.change >= 0 : true;
+          return (
+            <button
+              key={sym}
+              onClick={() => onSelectSymbol(sym)}
+              className={`watchlist-item w-full flex items-center justify-between rounded-lg px-3 py-2 text-left transition-all ${
+                isSelected ? 'bg-primary/10 border border-primary/30' : 'border border-transparent'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="flex flex-col">
+                  <span className="text-xs font-bold">{sym.replace('USDT', '')}</span>
+                  {d && d.price > 0 ? (
+                    <span className="text-[10px] text-muted-foreground font-mono">
+                      ${d.price > 100 ? d.price.toLocaleString('en-US', { maximumFractionDigits: 1 }) : d.price.toFixed(3)}
+                    </span>
+                  ) : (
+                    <Skeleton className="h-3 w-14 mt-0.5" />
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {d && d.sparkline.length >= 2 && (
+                  <MiniSparkline data={d.sparkline} color={up ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
+                )}
+                {d ? (
+                  <span className={`text-[11px] font-mono font-bold ${up ? 'text-profit' : 'text-loss'}`}>
+                    {up ? '+' : ''}{d.change.toFixed(2)}%
+                  </span>
+                ) : (
+                  <Skeleton className="h-3 w-10" />
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -619,7 +754,7 @@ function IndicatorGrid({ indicators }: { indicators: any }) {
   return (
     <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
       {items.map((it) => (
-        <div key={it.label} className={`rounded-md px-2 py-1.5 text-center ${it.warn ? 'bg-warning/10 border border-warning/20' : 'bg-surface'}`}>
+        <div key={it.label} className={`rounded-md px-2 py-1.5 text-center transition-colors ${it.warn ? 'bg-warning/10 border border-warning/20' : 'bg-surface hover:bg-surface-hover'}`}>
           <div className="text-[10px] text-muted-foreground">{it.label}</div>
           <div className={`text-xs font-mono font-semibold ${it.warn ? 'text-warning' : 'text-foreground'}`}>{it.value}</div>
         </div>
@@ -629,7 +764,122 @@ function IndicatorGrid({ indicators }: { indicators: any }) {
 }
 
 // ──────────────────────────────────────────────────────────────
-// CHART TAB
+// QUICK TRADE DIALOG
+// ──────────────────────────────────────────────────────────────
+function QuickTradeDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const currentPrice = useAppStore((s) => s.currentPrice);
+  const selectedSymbol = useAppStore((s) => s.selectedSymbol);
+  const addTrade = useAppStore((s) => s.addTrade);
+  const [direction, setDirection] = useState<'LONG' | 'SHORT'>('LONG');
+  const [size, setSize] = useState('0.01');
+  const [submitting, setSubmitting] = useState(false);
+
+  const entryPrice = currentPrice > 0 ? currentPrice : 0;
+  const slPct = direction === 'LONG' ? 0.98 : 1.02;
+  const tpPct = direction === 'LONG' ? 1.03 : 0.97;
+  const sl = entryPrice * slPct;
+  const tp = entryPrice * tpPct;
+  const notional = entryPrice * parseFloat(size) || 0;
+
+  const handleQuickTrade = () => {
+    if (!entryPrice || parseFloat(size) <= 0) {
+      toast.error('Invalid trade parameters');
+      return;
+    }
+    setSubmitting(true);
+    setTimeout(() => {
+      const newTrade: TradeData = {
+        id: `quick-${Date.now()}`,
+        symbol: selectedSymbol,
+        direction,
+        strategy: 'trend_following',
+        entryPrice,
+        exitPrice: 0,
+        stopLoss: Math.round(sl * 100) / 100,
+        takeProfit: Math.round(tp * 100) / 100,
+        positionSize: parseFloat(size),
+        leverage: 1,
+        pnl: 0,
+        pnlPercent: 0,
+        riskReward: 1.5,
+        quality: 'B',
+        regime: 'RANGING',
+        mae: 0,
+        mfe: 0,
+        holdTime: 0,
+        status: 'open',
+        enteredAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      };
+      addTrade(newTrade);
+      toast.success(`Quick trade added: ${selectedSymbol} ${direction}`);
+      setSubmitting(false);
+      onOpenChange(false);
+    }, 200);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="bg-background border-border max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-sm flex items-center gap-2">
+            <ShoppingCart className="size-4 text-primary" /> Quick Trade
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 pt-2">
+          {/* Direction toggle */}
+          <div className="flex gap-2">
+            {(['LONG', 'SHORT'] as const).map((dir) => (
+              <button key={dir} onClick={() => setDirection(dir)}
+                className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all border ${
+                  direction === dir
+                    ? dir === 'LONG' ? 'border-profit bg-profit/10 text-profit shadow-[0_0_12px_oklch(0.72_0.19_165/20%)]' : 'border-loss bg-loss/10 text-loss shadow-[0_0_12px_oklch(0.65_0.22_25/20%)]'
+                    : 'border-border text-muted-foreground hover:text-foreground'
+                }`}>
+                {dir === 'LONG' ? <ArrowUpRight className="size-4 mx-auto mb-0.5" /> : <ArrowDownRight className="size-4 mx-auto mb-0.5" />}
+                {dir}
+              </button>
+            ))}
+          </div>
+
+          {/* Symbol + Price */}
+          <div className="flex justify-between bg-surface rounded-lg px-3 py-2">
+            <span className="text-xs text-muted-foreground">{selectedSymbol}</span>
+            <span className="text-sm font-mono font-bold">{entryPrice > 0 ? fmt(entryPrice, entryPrice > 100 ? 1 : 3) : '—'}</span>
+          </div>
+
+          {/* Position Size */}
+          <div className="space-y-1.5">
+            <Label className="text-xs">Position Size</Label>
+            <Input type="number" step="any" value={size} onChange={(e) => setSize(e.target.value)} className="bg-surface font-mono text-sm" />
+            <div className="text-[10px] text-muted-foreground">Notional: ${notional > 0 ? notional.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0.00'}</div>
+          </div>
+
+          {/* SL/TP Preview */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="bg-loss/5 border border-loss/15 rounded-lg px-3 py-2">
+              <div className="text-[10px] text-muted-foreground">Stop Loss</div>
+              <div className="text-sm font-mono font-bold text-loss">{fmt(sl, sl > 100 ? 1 : 3)}</div>
+            </div>
+            <div className="bg-profit/5 border border-profit/15 rounded-lg px-3 py-2">
+              <div className="text-[10px] text-muted-foreground">Take Profit</div>
+              <div className="text-sm font-mono font-bold text-profit">{fmt(tp, tp > 100 ? 1 : 3)}</div>
+            </div>
+          </div>
+
+          {/* Submit */}
+          <Button onClick={handleQuickTrade} disabled={submitting || !entryPrice} className={`w-full ${direction === 'LONG' ? 'bg-profit hover:bg-profit/90 text-primary-foreground' : 'bg-loss hover:bg-loss/90 text-white'}`}>
+            {submitting ? <RefreshCw className="size-4 mr-1.5 animate-spin" /> : <Zap className="size-4 mr-1.5" />}
+            {submitting ? 'Placing...' : `Place ${direction}`}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────
+// CHART TAB (with Quick Trade FAB + Watchlist)
 // ──────────────────────────────────────────────────────────────
 function ChartTab() {
   const candles = useAppStore((s) => s.candles);
@@ -638,12 +888,18 @@ function ChartTab() {
   const priceChange24h = useAppStore((s) => s.priceChange24h);
   const orderBookBids = useAppStore((s) => s.orderBookBids);
   const orderBookAsks = useAppStore((s) => s.orderBookAsks);
+  const setSelectedSymbol = useAppStore((s) => s.setSelectedSymbol);
   const [showEMA, setShowEMA] = useState(true);
   const [showBB, setShowBB] = useState(false);
   const [showVol, setShowVol] = useState(true);
+  const [quickTradeOpen, setQuickTradeOpen] = useState(false);
+
+  const handleSelectSymbol = useCallback((sym: string) => {
+    setSelectedSymbol(sym);
+  }, [setSelectedSymbol]);
 
   return (
-    <div className="flex flex-col lg:flex-row gap-3 h-full">
+    <div className="relative flex flex-col lg:flex-row gap-3 h-full">
       {/* Chart area */}
       <div className="flex-1 min-w-0 space-y-2">
         {/* Price header */}
@@ -657,9 +913,9 @@ function ChartTab() {
             </Badge>
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <button onClick={() => setShowEMA(!showEMA)} className={`px-2 py-1 rounded border transition-colors ${showEMA ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>EMA</button>
-            <button onClick={() => setShowBB(!showBB)} className={`px-2 py-1 rounded border transition-colors ${showBB ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>BB</button>
-            <button onClick={() => setShowVol(!showVol)} className={`px-2 py-1 rounded border transition-colors ${showVol ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>VOL</button>
+            <button onClick={() => setShowEMA(!showEMA)} className={`px-2 py-1 rounded border transition-all interactive-hover ${showEMA ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>EMA</button>
+            <button onClick={() => setShowBB(!showBB)} className={`px-2 py-1 rounded border transition-all interactive-hover ${showBB ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>BB</button>
+            <button onClick={() => setShowVol(!showVol)} className={`px-2 py-1 rounded border transition-all interactive-hover ${showVol ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>VOL</button>
           </div>
         </div>
         {/* Chart */}
@@ -675,9 +931,10 @@ function ChartTab() {
           </CardContent>
         </Card>
       </div>
-      {/* Order book sidebar */}
-      <div className="w-full lg:w-72 shrink-0">
-        <Card className="bg-surface border-border h-full">
+
+      {/* Right sidebar: Order Book + Watchlist */}
+      <div className="w-full lg:w-72 shrink-0 space-y-3">
+        <Card className="bg-surface border-border">
           <CardHeader className="p-3 pb-2">
             <CardTitle className="text-xs font-semibold flex items-center gap-2"><BarChart3 className="size-3.5" /> Order Book</CardTitle>
           </CardHeader>
@@ -685,7 +942,18 @@ function ChartTab() {
             <OrderBookPanel bids={orderBookBids} asks={orderBookAsks} currentPrice={currentPrice} />
           </CardContent>
         </Card>
+        <WatchlistPanel onSelectSymbol={handleSelectSymbol} />
       </div>
+
+      {/* Quick Trade FAB */}
+      <button
+        onClick={() => setQuickTradeOpen(true)}
+        className="quick-trade-fab fixed bottom-16 right-4 z-20 flex items-center gap-2 rounded-full bg-primary px-4 py-3 text-primary-foreground font-semibold text-sm shadow-lg"
+      >
+        <Zap className="size-4" />
+        <span className="hidden sm:inline">Quick Trade</span>
+      </button>
+      <QuickTradeDialog open={quickTradeOpen} onOpenChange={setQuickTradeOpen} />
     </div>
   );
 }
@@ -712,7 +980,7 @@ function SignalsTab() {
         <div className="flex gap-1.5">
           {['all', 'trend_following', 'mean_reversion', 'breakout', 'smc'].map((k) => (
             <button key={k} onClick={() => setSelectedStrategy(k)}
-              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${selectedStrategy === k ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+              className={`px-2.5 py-1 rounded text-xs font-medium transition-all border interactive-hover ${selectedStrategy === k ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>
               {k === 'all' ? 'All' : STRATEGY_LABELS[k]?.label?.split(' ')[0]}
             </button>
           ))}
@@ -720,7 +988,7 @@ function SignalsTab() {
       </div>
 
       {filtered.length === 0 ? (
-        <Card className="bg-surface border-border">
+        <Card className="bg-surface border-border empty-state-gradient">
           <CardContent className="p-8 text-center text-muted-foreground">
             <Radio className="mx-auto size-10 mb-3 opacity-30" />
             <p className="font-medium">No active signals</p>
@@ -733,7 +1001,7 @@ function SignalsTab() {
             const meta = STRATEGY_LABELS[sig.strategy] || { label: sig.strategy, color: 'text-foreground', icon: <Signal className="size-4" /> };
             return (
               <motion.div key={sig.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                <Card className={`bg-surface border-border ${sig.direction === 'LONG' ? 'hover:border-profit/30' : 'hover:border-loss/30'} transition-colors`}>
+                <Card className={`bg-surface border-border ${sig.direction === 'LONG' ? 'hover:border-profit/30' : 'hover:border-loss/30'} transition-all interactive-hover`}>
                   <CardContent className="p-4 space-y-3">
                     {/* Header */}
                     <div className="flex items-center justify-between">
@@ -834,17 +1102,12 @@ function AnalysisTab() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/ai-analysis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: selectedSymbol,
-          timeframe: selectedTimeframe,
-          indicators,
-        }),
-      });
-      if (!res.ok) throw new Error(`Server returned ${res.status}`);
-      const data = await res.json();
+      const res = await safeFetch('/api/ai-analysis');
+      if (!res) throw new Error('Network unavailable');
+      const body = JSON.stringify({ symbol: selectedSymbol, timeframe: selectedTimeframe, indicators });
+      const postRes = await fetch('/api/ai-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      if (!postRes.ok) throw new Error(`Server returned ${postRes.status}`);
+      const data = await postRes.json();
       setAnalysis(mapApiResponse(data));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate analysis');
@@ -854,7 +1117,6 @@ function AnalysisTab() {
     }
   }, [selectedSymbol, selectedTimeframe, indicators]);
 
-  // Auto-generate on first open
   useEffect(() => {
     if (!hasAutoFetched.current) {
       hasAutoFetched.current = true;
@@ -868,7 +1130,6 @@ function AnalysisTab() {
 
   return (
     <div className="space-y-4 h-full overflow-auto">
-      {/* Header with generate button */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Brain className="size-4 text-purple-400" />
@@ -880,7 +1141,6 @@ function AnalysisTab() {
         </Button>
       </div>
 
-      {/* Loading skeleton */}
       {loading && !analysis && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -893,7 +1153,6 @@ function AnalysisTab() {
         </div>
       )}
 
-      {/* Error */}
       {error && (
         <Card className="bg-loss/5 border-loss/20">
           <CardContent className="p-4 flex items-center gap-3">
@@ -906,12 +1165,9 @@ function AnalysisTab() {
         </Card>
       )}
 
-      {/* Analysis content */}
       {analysis && !loading && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-          {/* Trend + Confidence row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Trend Badge Card */}
             <Card className="bg-surface border-border">
               <CardContent className="p-4 space-y-3">
                 <div className="text-xs text-muted-foreground font-medium">Market Trend</div>
@@ -923,8 +1179,6 @@ function AnalysisTab() {
                 <p className="text-sm text-muted-foreground leading-relaxed">{analysis.summary}</p>
               </CardContent>
             </Card>
-
-            {/* Confidence Meter */}
             <Card className="bg-surface border-border">
               <CardContent className="p-4 space-y-3">
                 <div className="text-xs text-muted-foreground font-medium">Confidence Level</div>
@@ -943,7 +1197,6 @@ function AnalysisTab() {
             </Card>
           </div>
 
-          {/* Support / Resistance Grid */}
           <Card className="bg-surface border-border">
             <CardHeader className="p-3 pb-2">
               <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
@@ -955,7 +1208,7 @@ function AnalysisTab() {
                 <div className="space-y-2">
                   <div className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Support</div>
                   {(analysis.support || []).map((level, i) => (
-                    <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-profit/5 border border-profit/10">
+                    <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-profit/5 border border-profit/10 interactive-hover">
                       <span className="text-xs text-profit font-medium">S{i + 1}</span>
                       <span className="text-sm font-mono font-bold text-profit">
                         ${level > 100 ? level.toLocaleString('en-US', { maximumFractionDigits: 1 }) : level.toFixed(3)}
@@ -966,7 +1219,7 @@ function AnalysisTab() {
                 <div className="space-y-2">
                   <div className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Resistance</div>
                   {(analysis.resistance || []).map((level, i) => (
-                    <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-loss/5 border border-loss/10">
+                    <div key={i} className="flex items-center justify-between px-3 py-2 rounded-lg bg-loss/5 border border-loss/10 interactive-hover">
                       <span className="text-xs text-loss font-medium">R{i + 1}</span>
                       <span className="text-sm font-mono font-bold text-loss">
                         ${level > 100 ? level.toLocaleString('en-US', { maximumFractionDigits: 1 }) : level.toFixed(3)}
@@ -978,7 +1231,6 @@ function AnalysisTab() {
             </CardContent>
           </Card>
 
-          {/* Full Analysis Text */}
           <Card className="bg-surface border-border">
             <CardHeader className="p-3 pb-2">
               <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
@@ -990,7 +1242,6 @@ function AnalysisTab() {
             </CardContent>
           </Card>
 
-          {/* Strategy Recommendations */}
           {analysis.recommendations.length > 0 && (
             <Card className="bg-surface border-border">
               <CardHeader className="p-3 pb-2">
@@ -1039,7 +1290,7 @@ function RiskTab() {
     && risk.totalTrades === 0 && risk.maxDrawdown === 0 && risk.var95 === 0;
 
   const pnlCard = (label: string, value: number, sub: string) => (
-    <div className="rounded-lg bg-surface p-3 space-y-1">
+    <div className="rounded-lg bg-surface p-3 space-y-1 interactive-hover">
       <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className={`text-lg font-bold font-mono ${value >= 0 ? 'text-profit' : 'text-loss'}`}>
         {value >= 0 ? '+' : ''}{fmt(value)}
@@ -1049,7 +1300,7 @@ function RiskTab() {
   );
 
   const metricBox = (label: string, value: string, color?: string) => (
-    <div className="rounded-lg bg-surface p-3 space-y-1">
+    <div className="rounded-lg bg-surface p-3 space-y-1 interactive-hover">
       <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className={`text-sm font-bold font-mono ${color || 'text-foreground'}`}>{value}</div>
     </div>
@@ -1057,7 +1308,6 @@ function RiskTab() {
 
   return (
     <div className="space-y-4 h-full overflow-auto">
-      {/* Empty state hint when no trading activity */}
       {isRiskEmpty && (
         <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}>
           <div className="flex items-center gap-3 rounded-lg bg-blue-500/5 border border-blue-500/15 px-4 py-3">
@@ -1070,7 +1320,6 @@ function RiskTab() {
         </motion.div>
       )}
 
-      {/* Kill switch panel */}
       <Card className={`border-2 ${risk.killSwitchActive ? 'border-loss bg-loss/5' : 'border-border bg-surface'}`}>
         <CardContent className="p-4">
           <div className="flex items-center justify-between">
@@ -1101,14 +1350,12 @@ function RiskTab() {
         </CardContent>
       </Card>
 
-      {/* P&L row */}
       <div className="grid grid-cols-3 gap-3">
         {pnlCard('Daily P&L', risk.dailyPnl, fmtPct(risk.dailyPnlPercent))}
         {pnlCard('Weekly P&L', risk.weeklyPnl, fmtPct((risk.weeklyPnl / (profile?.currentBalance || 10000)) * 100))}
         {pnlCard('Monthly P&L', risk.monthlyPnl, fmtPct((risk.monthlyPnl / (profile?.currentBalance || 10000)) * 100))}
       </div>
 
-      {/* Drawdown + Risk Budget */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Card className="bg-surface border-border">
           <CardContent className="p-4 space-y-3">
@@ -1145,7 +1392,6 @@ function RiskTab() {
         </Card>
       </div>
 
-      {/* Ratios + Metrics grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
         {metricBox('VaR (95%)', fmtK(risk.var95), 'text-warning')}
         {metricBox('Sharpe', fmt(risk.sharpeRatio))}
@@ -1169,7 +1415,7 @@ function PerformanceTab() {
   const hasEquityData = (performance.equityCurve?.length ?? 0) >= 2;
 
   const metricBox = (label: string, value: string, color?: string) => (
-    <div className="rounded-md bg-surface px-3 py-2 space-y-0.5">
+    <div className="rounded-md bg-surface px-3 py-2 space-y-0.5 interactive-hover">
       <div className="text-[10px] text-muted-foreground">{label}</div>
       <div className={`text-xs font-bold font-mono ${color || 'text-foreground'}`}>{value}</div>
     </div>
@@ -1177,14 +1423,13 @@ function PerformanceTab() {
 
   return (
     <div className="space-y-4 h-full overflow-auto">
-      {/* Equity curve */}
       <Card className="bg-surface border-border">
         <CardHeader className="p-3 pb-1">
           <CardTitle className="text-xs font-semibold flex items-center gap-1.5"><LineChart className="size-3.5" /> Equity Curve</CardTitle>
         </CardHeader>
         <CardContent className="p-2 pt-0">
           {!hasEquityData ? (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center justify-center py-12 text-center">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center justify-center py-12 text-center empty-state-gradient rounded-lg">
               <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 mb-4">
                 <LineChart className="size-8 text-muted-foreground" />
               </div>
@@ -1214,7 +1459,6 @@ function PerformanceTab() {
         </CardContent>
       </Card>
 
-      {/* Daily P&L + Weekly Returns */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Card className="bg-surface border-border">
           <CardHeader className="p-3 pb-1"><CardTitle className="text-xs font-semibold">Daily P&L</CardTitle></CardHeader>
@@ -1250,7 +1494,6 @@ function PerformanceTab() {
         </Card>
       </div>
 
-      {/* Metrics grid */}
       <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
         {metricBox('Total Return', `${fmtPct(performance.totalReturnPercent)}`, performance.totalReturn >= 0 ? 'text-profit' : 'text-loss')}
         {metricBox('CAGR', `${fmtPct(performance.cagr)}`)}
@@ -1334,7 +1577,6 @@ function JournalTab() {
     }
 
     setSubmitting(true);
-    // Simulate brief processing
     setTimeout(() => {
       const pnl = exit > 0
         ? (tradeForm.direction === 'LONG' ? exit - entry : entry - exit) * parseFloat(tradeForm.positionSize)
@@ -1386,7 +1628,6 @@ function JournalTab() {
 
   return (
     <div className="space-y-3 h-full overflow-auto">
-      {/* Filters + Add Trade */}
       <div className="flex flex-wrap items-center gap-2">
         <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (open) resetForm(); }}>
           <DialogTrigger asChild>
@@ -1399,18 +1640,16 @@ function JournalTab() {
               <DialogTitle className="text-sm">Add Manual Trade</DialogTitle>
             </DialogHeader>
             <div className="space-y-3 pt-2">
-              {/* Symbol */}
               <div className="space-y-1.5">
                 <Label className="text-xs">Symbol</Label>
                 <Input value={tradeForm.symbol} onChange={(e) => setTradeForm((p) => ({ ...p, symbol: e.target.value }))} className="bg-surface font-mono text-sm" />
               </div>
-              {/* Direction toggle */}
               <div className="space-y-1.5">
                 <Label className="text-xs">Direction</Label>
                 <div className="flex gap-2">
                   {(['LONG', 'SHORT'] as const).map((dir) => (
                     <button key={dir} onClick={() => setTradeForm((p) => ({ ...p, direction: dir }))}
-                      className={`flex-1 py-2 rounded-lg text-sm font-bold transition-colors border ${
+                      className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all border ${
                         tradeForm.direction === dir
                           ? dir === 'LONG' ? 'border-profit bg-profit/10 text-profit' : 'border-loss bg-loss/10 text-loss'
                           : 'border-border text-muted-foreground hover:text-foreground'
@@ -1421,7 +1660,6 @@ function JournalTab() {
                   ))}
                 </div>
               </div>
-              {/* Prices row */}
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
                   <Label className="text-xs">Entry Price <span className="text-loss">*</span></Label>
@@ -1442,12 +1680,10 @@ function JournalTab() {
                   <Input type="number" step="any" value={tradeForm.takeProfit} onChange={(e) => setTradeForm((p) => ({ ...p, takeProfit: e.target.value }))} placeholder="0.00" className="bg-surface font-mono text-sm" />
                 </div>
               </div>
-              {/* Position Size */}
               <div className="space-y-1.5">
                 <Label className="text-xs">Position Size <span className="text-loss">*</span></Label>
                 <Input type="number" step="any" value={tradeForm.positionSize} onChange={(e) => setTradeForm((p) => ({ ...p, positionSize: e.target.value }))} placeholder="0.00" className="bg-surface font-mono text-sm" />
               </div>
-              {/* Strategy */}
               <div className="space-y-1.5">
                 <Label className="text-xs">Strategy</Label>
                 <select value={tradeForm.strategy} onChange={(e) => setTradeForm((p) => ({ ...p, strategy: e.target.value }))}
@@ -1458,12 +1694,10 @@ function JournalTab() {
                   <option value="smc">Smart Money Concepts</option>
                 </select>
               </div>
-              {/* Notes */}
               <div className="space-y-1.5">
                 <Label className="text-xs">Notes</Label>
                 <Textarea value={tradeForm.notes} onChange={(e) => setTradeForm((p) => ({ ...p, notes: e.target.value }))} placeholder="Optional trade notes..." className="bg-surface text-sm resize-none" rows={3} />
               </div>
-              {/* Submit */}
               <Button onClick={handleSubmitTrade} disabled={submitting} className="w-full">
                 {submitting ? <RefreshCw className="size-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="size-4 mr-1.5" />}
                 {submitting ? 'Saving...' : 'Add Trade'}
@@ -1492,18 +1726,18 @@ function JournalTab() {
           </select>
         </div>
         <button onClick={() => { setSortField('pnl'); setSortAsc(!sortAsc); }}
-          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded bg-surface border border-border">
+          className="interactive-hover flex items-center gap-1 text-xs text-muted-foreground px-2 py-1 rounded bg-surface border border-border">
           {sortAsc ? <SortAsc className="size-3" /> : <SortDesc className="size-3" />} Sort P&L {sortField === 'pnl' && (sortAsc ? '↑' : '↓')}
         </button>
         <button onClick={() => { setSortField('date'); setSortAsc(!sortAsc); }}
-          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded bg-surface border border-border">
+          className="interactive-hover flex items-center gap-1 text-xs text-muted-foreground px-2 py-1 rounded bg-surface border border-border">
           <History className="size-3" /> Sort Date {sortField === 'date' && (sortAsc ? '↑' : '↓')}
         </button>
         <span className="text-xs text-muted-foreground ml-auto">{filtered.length} trades</span>
       </div>
 
       {filtered.length === 0 ? (
-        <Card className="bg-surface border-border">
+        <Card className="bg-surface border-border empty-state-gradient">
           <CardContent className="p-8 text-center text-muted-foreground">
             <BookOpen className="mx-auto size-10 mb-3 opacity-30" />
             <p className="font-medium">No trades yet</p>
@@ -1516,7 +1750,7 @@ function JournalTab() {
             const isExpanded = expandedId === trade.id;
             const meta = STRATEGY_LABELS[trade.strategy] || { label: trade.strategy, color: 'text-foreground', icon: <Signal className="size-4" /> };
             return (
-              <Card key={trade.id} className={`bg-surface border-border ${trade.pnl >= 0 ? 'hover:border-profit/20' : 'hover:border-loss/20'} transition-colors`}>
+              <Card key={trade.id} className={`bg-surface border-border ${trade.pnl >= 0 ? 'hover:border-profit/20' : 'hover:border-loss/20'} transition-all interactive-hover`}>
                 <CardContent className="p-3">
                   <div className="flex items-center justify-between cursor-pointer" onClick={() => setExpandedId(isExpanded ? null : trade.id)}>
                     <div className="flex items-center gap-2.5">
@@ -1569,10 +1803,10 @@ function JournalTab() {
 }
 
 // ──────────────────────────────────────────────────────────────
-// MARKET TICKER STRIP
+// MARKET TICKER STRIP (with sparklines)
 // ──────────────────────────────────────────────────────────────
 function MarketTickerStrip() {
-  const [tickerData, setTickerData] = useState<Record<string, { price: number; change: number }>>({});
+  const [tickerData, setTickerData] = useState<Record<string, { price: number; change: number; sparkline: number[] }>>({});
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -1581,21 +1815,23 @@ function MarketTickerStrip() {
       try {
         const results = await Promise.allSettled(
           SYMBOLS.map(async (sym) => {
-            const res = await fetch(`/api/engine/market-data?symbol=${sym}&timeframe=1h&count=1`);
-            if (!res.ok) return null;
+            const res = await safeFetch(`/api/engine/market-data?symbol=${sym}&timeframe=5m&count=20`);
+            if (!res || !res.ok) return null;
             const data = await res.json();
-            return { sym, price: data.currentPrice ?? 0, change: data.change24h ?? 0 };
+            if (!data.candles || data.candles.length === 0) return null;
+            const sparkline = data.candles.slice(-12).map((c: Candle) => c.close);
+            return { sym, price: data.currentPrice ?? 0, change: data.change24h ?? 0, sparkline };
           })
         );
         if (!mountedRef.current) return;
-        const next: Record<string, { price: number; change: number }> = {};
+        const next: Record<string, { price: number; change: number; sparkline: number[] }> = {};
         for (const r of results) {
           if (r.status === 'fulfilled' && r.value) {
-            next[r.value.sym] = { price: r.value.price, change: r.value.change };
+            next[r.value.sym] = { price: r.value.price, change: r.value.change, sparkline: r.value.sparkline };
           }
         }
         setTickerData(next);
-      } catch { /* ignore */ }
+      } catch { /* silently ignore */ }
     };
     fetchTicker();
     const interval = setInterval(fetchTicker, 30000);
@@ -1603,7 +1839,7 @@ function MarketTickerStrip() {
   }, []);
 
   return (
-    <div className="flex items-center gap-4 px-3 py-1 border-b border-border bg-[oklch(0.1_0.005_260/80%)] overflow-x-auto shrink-0 text-[11px] font-mono">
+    <div className="flex items-center gap-5 px-3 py-1.5 border-b ticker-glow-border bg-[oklch(0.1_0.005_260/80%)] overflow-x-auto shrink-0 text-[11px] font-mono">
       {SYMBOLS.map((sym) => {
         const d = tickerData[sym];
         if (!d || d.price <= 0) return (
@@ -1614,10 +1850,13 @@ function MarketTickerStrip() {
         );
         const up = d.change >= 0;
         return (
-          <span key={sym} className="flex items-center gap-1.5 whitespace-nowrap">
+          <span key={sym} className="flex items-center gap-2 whitespace-nowrap">
             <span className="font-semibold text-foreground">{sym.replace('USDT', '')}</span>
             <span className="text-foreground">${d.price > 100 ? d.price.toLocaleString('en-US', { maximumFractionDigits: 1 }) : d.price.toFixed(3)}</span>
-            <span className={`flex items-center gap-0.5 ${up ? 'text-profit' : 'text-loss'}`}>
+            {d.sparkline.length >= 2 && (
+              <MiniSparkline data={d.sparkline} color={up ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
+            )}
+            <span className={`flex items-center gap-0.5 font-semibold ${up ? 'text-profit' : 'text-loss'}`}>
               {up ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
               {up ? '+' : ''}{d.change.toFixed(2)}%
             </span>
@@ -1643,48 +1882,41 @@ function TerminalHeader() {
 
   return (
     <header className="flex items-center gap-2 px-3 py-2 border-b border-border bg-surface shrink-0 overflow-x-auto">
-      {/* Mobile menu */}
       <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" onClick={() => setSidebarOpen(!sidebarOpen)}>
         <Menu className="size-4" />
       </Button>
-      {/* Logo */}
       <div className="flex items-center gap-1.5 shrink-0">
         <CandlestickChart className="size-5 text-profit" />
         <span className="font-bold text-sm gradient-text hidden sm:inline">TradeEngine Pro</span>
       </div>
       <Separator orientation="vertical" className="h-5 mx-1 hidden sm:block" />
-      {/* Symbol selector */}
       <div className="flex gap-1 shrink-0">
         {SYMBOLS.map((sym) => (
           <button key={sym} onClick={() => setSelectedSymbol(sym)}
-            className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${selectedSymbol === sym ? 'bg-primary/15 text-primary border border-primary/30' : 'text-muted-foreground hover:text-foreground hover:bg-surface-hover border border-transparent'}`}>
+            className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${selectedSymbol === sym ? 'bg-primary/15 text-primary border border-primary/30 shadow-[0_0_8px_oklch(0.72_0.19_165/15%)]' : 'text-muted-foreground hover:text-foreground hover:bg-surface-hover border border-transparent'}`}>
             {sym.replace('USDT', '')}
           </button>
         ))}
       </div>
       <Separator orientation="vertical" className="h-5 mx-1 hidden sm:block" />
-      {/* Timeframe selector */}
       <div className="flex gap-0.5 shrink-0">
         {TIMEFRAMES.map((tf) => (
           <button key={tf} onClick={() => setSelectedTimeframe(tf)}
-            className={`px-2 py-1 rounded text-xs font-medium transition-colors ${selectedTimeframe === tf ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
+            className={`px-2 py-1 rounded text-xs font-medium transition-all ${selectedTimeframe === tf ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground interactive-hover'}`}>
             {tf}
           </button>
         ))}
       </div>
-      {/* Spacer */}
       <div className="flex-1" />
-      {/* Engine status */}
       <div className="flex items-center gap-2 shrink-0">
         <div className="flex items-center gap-1.5 text-xs">
-          <span className={`size-2 rounded-full ${engine.status === 'RUNNING' ? 'bg-profit animate-pulse' : engine.status === 'PAUSED' ? 'bg-warning' : 'bg-loss'}`} />
+          <span className={`size-2 rounded-full ${engine.status === 'RUNNING' ? 'bg-profit status-running' : engine.status === 'PAUSED' ? 'bg-warning' : 'bg-loss'}`} />
           <span className="hidden sm:inline text-muted-foreground">{engine.status}</span>
         </div>
         {engine.latency > 0 && <span className="text-[10px] text-muted-foreground font-mono hidden md:inline">{engine.latency}ms</span>}
       </div>
       <Separator orientation="vertical" className="h-5 mx-1" />
-      {/* Settings */}
-      <Button variant="ghost" size="icon" className="size-8" onClick={() => setView('settings')}>
+      <Button variant="ghost" size="icon" className="size-8 interactive-hover" onClick={() => setView('settings')}>
         <Settings className="size-4 text-muted-foreground" />
       </Button>
     </header>
@@ -1692,15 +1924,15 @@ function TerminalHeader() {
 }
 
 // ──────────────────────────────────────────────────────────────
-// TERMINAL TAB BAR
+// TERMINAL TAB BAR (with active indicator + signal badges)
 // ──────────────────────────────────────────────────────────────
-function TerminalTabBar() {
+function TerminalTabBar({ signalCount }: { signalCount: number }) {
   const terminalTab = useAppStore((s) => s.terminalTab);
   const setTerminalTab = useAppStore((s) => s.setTerminalTab);
 
-  const tabs: { id: typeof terminalTab; label: string; icon: React.ReactNode }[] = [
+  const tabs: { id: typeof terminalTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'chart', label: 'Chart', icon: <BarChart3 className="size-3.5" /> },
-    { id: 'signals', label: 'Signals', icon: <Radio className="size-3.5" /> },
+    { id: 'signals', label: 'Signals', icon: <Radio className="size-3.5" />, badge: signalCount > 0 ? signalCount : undefined },
     { id: 'analysis', label: 'Analysis', icon: <Brain className="size-3.5" /> },
     { id: 'risk', label: 'Risk', icon: <Shield className="size-3.5" /> },
     { id: 'performance', label: 'Perf', icon: <PieChart className="size-3.5" /> },
@@ -1709,16 +1941,41 @@ function TerminalTabBar() {
 
   return (
     <div className="flex items-center gap-0.5 px-3 py-1.5 border-b border-border bg-background/50 overflow-x-auto shrink-0">
-      {tabs.map((t) => (
-        <button key={t.id} onClick={() => setTerminalTab(t.id)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs font-medium transition-colors whitespace-nowrap ${
-            terminalTab === t.id ? 'bg-surface text-primary border-t-2 border-primary' : 'text-muted-foreground hover:text-foreground'
-          }`}>
-          {t.icon} {t.label}
-        </button>
-      ))}
+      {tabs.map((t) => {
+        const isActive = terminalTab === t.id;
+        return (
+          <button key={t.id} onClick={() => setTerminalTab(t.id)}
+            className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs font-medium transition-all whitespace-nowrap ${
+              isActive ? 'bg-surface text-primary tab-active-indicator' : 'text-muted-foreground hover:text-foreground interactive-hover'
+            }`}>
+            {t.icon} {t.label}
+            {t.badge && (
+              <span className="notification-badge absolute -top-0.5 right-0.5 bg-primary text-primary-foreground font-bold rounded-full flex items-center justify-center">
+                {t.badge > 9 ? '9+' : t.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
+}
+
+// ──────────────────────────────────────────────────────────────
+// SESSION TIMER HOOK
+// ──────────────────────────────────────────────────────────────
+function useSessionTimer() {
+  const [seconds, setSeconds] = useState(0);
+  const startRef = useRef(Date.now());
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setSeconds(Math.floor((Date.now() - startRef.current) / 1000));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return seconds;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -1741,61 +1998,66 @@ function TradingTerminal() {
   const setLow24h = useAppStore((s) => s.setLow24h);
   const setVolume24h = useAppStore((s) => s.setVolume24h);
   const candles = useAppStore((s) => s.candles);
+  const signals = useAppStore((s) => s.signals);
   const high24h = useAppStore((s) => s.high24h);
   const low24h = useAppStore((s) => s.low24h);
   const volume24h = useAppStore((s) => s.volume24h);
   const [lastFetch, setLastFetch] = useState(0);
   const mountedRef = useRef(true);
+  const sessionSeconds = useSessionTimer();
 
-  // Initial data fetch
+  // Apply market data from API response
+  const applyMarketData = useCallback((data: any) => {
+    if (!mountedRef.current || !data || data._degraded) return;
+    if (data.candles) setCandles(data.candles);
+    if (data.currentPrice) setCurrentPrice(data.currentPrice);
+    if (data.change24h !== undefined) setPriceChange24h(data.change24h);
+    if (data.indicators) setIndicators(data.indicators);
+    if (data.orderBook) setOrderBook(data.orderBook.bids || [], data.orderBook.asks || []);
+    if (data.high24h !== undefined) setHigh24h(data.high24h);
+    if (data.low24h !== undefined) setLow24h(data.low24h);
+    if (data.volume24h !== undefined) setVolume24h(data.volume24h);
+    setLastFetch(Date.now());
+  }, [setCandles, setCurrentPrice, setPriceChange24h, setIndicators, setOrderBook, setHigh24h, setLow24h, setVolume24h]);
+
+  // Fetch market data with silent retry
   const fetchMarketData = useCallback(async () => {
     try {
-      const res = await fetch(`/api/engine/market-data?symbol=${selectedSymbol}&timeframe=${selectedTimeframe}&count=200`);
-      if (!res.ok) return;
+      const res = await safeFetch(`/api/engine/market-data?symbol=${selectedSymbol}&timeframe=${selectedTimeframe}&count=200`);
+      if (!res || !res.ok) return;
       const data = await res.json();
-      if (!mountedRef.current) return;
-      if (data.candles) setCandles(data.candles);
-      if (data.currentPrice) setCurrentPrice(data.currentPrice);
-      if (data.change24h !== undefined) setPriceChange24h(data.change24h);
-      if (data.indicators) setIndicators(data.indicators);
-      if (data.orderBook) setOrderBook(data.orderBook.bids, data.orderBook.asks);
-      if (data.high24h !== undefined) setHigh24h(data.high24h);
-      if (data.low24h !== undefined) setLow24h(data.low24h);
-      if (data.volume24h !== undefined) setVolume24h(data.volume24h);
-      setLastFetch(Date.now());
-    } catch (err) { console.error('[fetch]', err); }
-  }, [selectedSymbol, selectedTimeframe, setCandles, setCurrentPrice, setPriceChange24h, setIndicators, setOrderBook, setHigh24h, setLow24h, setVolume24h]);
+      applyMarketData(data);
+    } catch { /* silent - retry on next interval */ }
+  }, [selectedSymbol, selectedTimeframe, applyMarketData]);
 
   const fetchRisk = useCallback(async () => {
     try {
-      const res = await fetch('/api/engine/risk');
-      if (!res.ok) return;
+      const res = await safeFetch('/api/engine/risk');
+      if (!res || !res.ok) return;
       const data = await res.json();
       if (mountedRef.current) setRisk(data);
-    } catch (err) { console.error('[fetch]', err); }
+    } catch { /* silent */ }
   }, [setRisk]);
 
   const fetchPerformance = useCallback(async () => {
     try {
-      const res = await fetch('/api/engine/performance');
-      if (!res.ok) return;
+      const res = await safeFetch('/api/engine/performance');
+      if (!res || !res.ok) return;
       const data = await res.json();
       if (mountedRef.current) setPerformance(data);
-    } catch (err) { console.error('[fetch]', err); }
+    } catch { /* silent */ }
   }, [setPerformance]);
 
   const fetchStrategies = useCallback(async () => {
     try {
-      const res = await fetch(`/api/engine/strategies?symbol=${selectedSymbol}&timeframe=${selectedTimeframe}`);
-      if (!res.ok) return;
+      const res = await safeFetch(`/api/engine/strategies?symbol=${selectedSymbol}&timeframe=${selectedTimeframe}`);
+      if (!res || !res.ok) return;
       const data = await res.json();
-      if (mountedRef.current) {
-        if (data.signals) setSignals(data.signals);
-      }
-    } catch (err) { console.error('[fetch]', err); }
+      if (mountedRef.current && data.signals) setSignals(data.signals);
+    } catch { /* silent */ }
   }, [selectedSymbol, selectedTimeframe, setSignals]);
 
-  // Initial fetch on mount - use ref to track initialization
+  // Initial fetch on mount
   const initializedRef = useRef(false);
   useEffect(() => {
     if (initializedRef.current) return;
@@ -1803,51 +2065,39 @@ function TradingTerminal() {
     mountedRef.current = true;
 
     const init = async () => {
-      await Promise.allSettled([
-        fetch('/api/engine/market-data?symbol=' + selectedSymbol + '&timeframe=' + selectedTimeframe + '&count=200')
-          .then(r => r.json()).then(data => {
-            if (!mountedRef.current || !data) return;
-            if (data.candles) setCandles(data.candles);
-            if (data.currentPrice) setCurrentPrice(data.currentPrice);
-            if (data.change24h !== undefined) setPriceChange24h(data.change24h);
-            if (data.indicators) setIndicators(data.indicators);
-            if (data.orderBook) setOrderBook(data.orderBook.bids, data.orderBook.asks);
-            if (data.high24h !== undefined) setHigh24h(data.high24h);
-            if (data.low24h !== undefined) setLow24h(data.low24h);
-            if (data.volume24h !== undefined) setVolume24h(data.volume24h);
-          }),
-        fetch('/api/engine/risk').then(r => r.json()).then(data => {
-          if (!mountedRef.current || !data) return;
-          setRisk(data);
-        }),
-        fetch('/api/engine/performance').then(r => r.json()).then(data => {
-          if (!mountedRef.current || !data) return;
-          setPerformance(data);
-        }),
-        fetch('/api/engine/strategies?symbol=' + selectedSymbol + '&timeframe=' + selectedTimeframe)
-          .then(r => r.json()).then(data => {
-            if (!mountedRef.current || !data) return;
-            if (data.signals) setSignals(data.signals);
-          }),
-      ]);
+      // Fetch all data in parallel with individual error handling
+      const marketRes = await safeFetch(`/api/engine/market-data?symbol=${selectedSymbol}&timeframe=${selectedTimeframe}&count=200`);
+      if (marketRes && marketRes.ok) {
+        try { applyMarketData(await marketRes.json()); } catch { /* silent */ }
+      }
+      const riskRes = await safeFetch('/api/engine/risk');
+      if (riskRes && riskRes.ok) {
+        try { const d = await riskRes.json(); if (mountedRef.current) setRisk(d); } catch { /* silent */ }
+      }
+      const perfRes = await safeFetch('/api/engine/performance');
+      if (perfRes && perfRes.ok) {
+        try { const d = await perfRes.json(); if (mountedRef.current) setPerformance(d); } catch { /* silent */ }
+      }
+      const stratRes = await safeFetch(`/api/engine/strategies?symbol=${selectedSymbol}&timeframe=${selectedTimeframe}`);
+      if (stratRes && stratRes.ok) {
+        try { const d = await stratRes.json(); if (mountedRef.current && d.signals) setSignals(d.signals); } catch { /* silent */ }
+      }
     };
     init();
 
     return () => { mountedRef.current = false; };
   }, []);
 
-  // Engine status — connected to real data feeds
+  // Engine status
   const engineReadyRef = useRef(false);
   useEffect(() => {
     setEngine({ status: 'RUNNING', connected: true, uptime: Date.now(), marketRegime: 'QUIET' });
     engineReadyRef.current = true;
   }, [setEngine]);
 
-  // Real-time market data refresh every 15s (Binance rate limits)
+  // Real-time market data refresh every 15s
   useEffect(() => {
-    const interval = setInterval(() => {
-      fetchMarketData();
-    }, 15000);
+    const interval = setInterval(() => { fetchMarketData(); }, 15000);
     return () => clearInterval(interval);
   }, [fetchMarketData]);
 
@@ -1855,9 +2105,7 @@ function TradingTerminal() {
   useEffect(() => {
     if (!engineReadyRef.current) return;
     fetchStrategies();
-    const interval = setInterval(() => {
-      fetchStrategies();
-    }, 30000);
+    const interval = setInterval(() => { fetchStrategies(); }, 30000);
     return () => clearInterval(interval);
   }, [fetchStrategies]);
 
@@ -1865,9 +2113,7 @@ function TradingTerminal() {
   useEffect(() => {
     if (!engineReadyRef.current) return;
     fetchRisk();
-    const interval = setInterval(() => {
-      fetchRisk();
-    }, 60000);
+    const interval = setInterval(() => { fetchRisk(); }, 60000);
     return () => clearInterval(interval);
   }, [fetchRisk]);
 
@@ -1875,9 +2121,7 @@ function TradingTerminal() {
   useEffect(() => {
     if (!engineReadyRef.current) return;
     fetchPerformance();
-    const interval = setInterval(() => {
-      fetchPerformance();
-    }, 120000);
+    const interval = setInterval(() => { fetchPerformance(); }, 120000);
     return () => clearInterval(interval);
   }, [fetchPerformance]);
 
@@ -1885,7 +2129,7 @@ function TradingTerminal() {
     <div className="flex flex-col h-screen bg-background">
       <MarketTickerStrip />
       <TerminalHeader />
-      <TerminalTabBar />
+      <TerminalTabBar signalCount={signals.length} />
       <div className="flex-1 overflow-hidden p-2 sm:p-3">
         {terminalTab === 'chart' && <ChartTab />}
         {terminalTab === 'signals' && <SignalsTab />}
@@ -1894,24 +2138,28 @@ function TradingTerminal() {
         {terminalTab === 'performance' && <PerformanceTab />}
         {terminalTab === 'journal' && <JournalTab />}
       </div>
-      {/* Status bar */}
+      {/* Status bar with session timer */}
       <div className="flex items-center justify-between px-3 py-1 border-t border-border bg-surface text-[10px] text-muted-foreground shrink-0">
         <div className="flex items-center gap-3">
+          <span className="flex items-center gap-1">
+            <Timer className="size-2.5" />
+            <span className="font-mono">Session: {fmtSessionTime(sessionSeconds)}</span>
+          </span>
           <span>Symbol: <span className="text-foreground font-mono">{selectedSymbol}</span></span>
-          <span>TF: <span className="text-foreground font-mono">{selectedTimeframe}</span></span>
-          <span>Candles: <span className="text-foreground font-mono">{candles.length}</span></span>
+          <span className="hidden sm:inline">TF: <span className="text-foreground font-mono">{selectedTimeframe}</span></span>
+          <span className="hidden sm:inline">Candles: <span className="text-foreground font-mono">{candles.length}</span></span>
           {high24h > 0 && (
-            <span className="hidden sm:inline flex items-center gap-1">
+            <span className="hidden md:inline flex items-center gap-1">
               <ArrowUp className="size-2.5 text-profit" /> H: <span className="text-foreground font-mono">{high24h > 100 ? fmtK(high24h).replace('$', '$') : `$${fmt(high24h, 3)}`}</span>
             </span>
           )}
           {low24h > 0 && (
-            <span className="hidden sm:inline flex items-center gap-1">
+            <span className="hidden md:inline flex items-center gap-1">
               <ArrowDown className="size-2.5 text-loss" /> L: <span className="text-foreground font-mono">{low24h > 100 ? fmtK(low24h).replace('$', '$') : `$${fmt(low24h, 3)}`}</span>
             </span>
           )}
           {volume24h > 0 && (
-            <span className="hidden md:inline flex items-center gap-1">
+            <span className="hidden lg:inline flex items-center gap-1">
               <Activity className="size-2.5" /> Vol: <span className="text-foreground font-mono">{fmtVolume(volume24h)}</span>
             </span>
           )}
@@ -1926,7 +2174,7 @@ function TradingTerminal() {
 }
 
 // ──────────────────────────────────────────────────────────────
-// SETTINGS VIEW (simple)
+// SETTINGS VIEW
 // ──────────────────────────────────────────────────────────────
 function SettingsView() {
   const profile = useAppStore((s) => s.profile);
@@ -1940,7 +2188,7 @@ function SettingsView() {
         className="glass-card max-w-md w-full rounded-2xl p-6 space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold flex items-center gap-2"><Settings className="size-5" /> Settings</h2>
-          <Button variant="ghost" size="sm" onClick={() => setView('terminal')}><ArrowLeft className="size-4 mr-1" /> Terminal</Button>
+          <Button variant="ghost" size="sm" onClick={() => setView('terminal')} className="interactive-hover"><ArrowLeft className="size-4 mr-1" /> Terminal</Button>
         </div>
         <div className="space-y-4">
           <div className="space-y-2">

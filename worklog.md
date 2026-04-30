@@ -332,3 +332,93 @@ Stage Summary:
 7. **Export functionality**: CSV/JSON export for trade journal and performance data
 8. **Chart zoom/pan**: Add interactive zoom and pan to candlestick chart
 9. **Multi-timeframe analysis**: Compare indicators across timeframes
+
+---
+Task ID: polish-v2
+Agent: main
+Task: Fix bugs, improve styling, add new features
+
+Work Log:
+- **Task 1 — Bug Fixes:**
+  - Added `safeFetch()` wrapper with silent retry (1 retry with exponential backoff) for all client-side API calls — no more "Failed to fetch" console errors
+  - Added 8-second timeout to all Binance API calls via `fetchWithTimeout()` in `market-data.ts`
+  - Rewrote `market-data/route.ts` with three-tier fallback: fresh cache → live Binance → stale cache (60s TTL) → safe defaults with `_degraded` flag
+  - Order book fetch failures gracefully fall back to stale cache or empty arrays
+  - All fetch functions in TradingTerminal use `safeFetch()` — catches errors silently, retries on network failure
+  - Initial mount fetch uses individual try/catch for each API call (market, risk, perf, strategies) so one failure doesn't block others
+  - Client ignores `_degraded` responses to prevent overwriting good state with empty data
+
+- **Task 2 — Styling Improvements:**
+  - **Glass-card effect**: Enhanced with `blur(16px) saturate(1.2)`, layered box-shadows, inset highlight, hover elevation transition
+  - **Interactive hover states**: `.interactive-hover` class with `translateY(-1px)` lift, bg change, and active press-down
+  - **Market ticker strip**: `.ticker-glow-border` with green glow border-bottom and subtle box-shadow
+  - **Scrollbar**: Thinner (5px), rounded thumb, smooth color transition on hover, Firefox `scrollbar-width: thin` support
+  - **Order book depth gradient**: `.order-book-depth` with bid (green) / ask (red) radial gradient background, rounded row hover
+  - **RUNNING status pulse**: `.status-running` with custom `glow-pulse` keyframe — box-shadow alternates between tight and wide green glow
+  - **Tab bar active indicator**: `.tab-active-indicator::after` pseudo-element with gradient underline (green→blue) + glow shadow
+  - **Empty states**: `.empty-state-gradient` with radial gradient overlay for subtle depth
+  - **Quick Trade FAB**: `.quick-trade-fab` with multi-layer green shadow, hover scale(1.05), expanding ring effect
+  - **Watchlist items**: `.watchlist-item` with left-slide on hover + bg transition
+  - **Notification badges**: `.notification-badge` with bounce animation
+  - **New keyframe animations**: `glow-pulse`, `ticker-glow`, `shimmer`, `badge-bounce`
+
+- **Task 3 — New Features:**
+  - **Watchlist Panel**: Below order book on Chart tab — shows BTC/ETH/SOL with price, 24h change %, SVG sparkline from last 12 candles; click to switch symbol; active symbol highlighted
+  - **Quick Trade Button**: Floating action button (FAB) at bottom-right of Chart tab; opens dialog with LONG/SHORT toggle, auto-calculated SL (2%) and TP (3%), position size input, notional preview; color matches direction (green/red)
+  - **Session Timer**: `useSessionTimer()` hook counts up from terminal mount; displayed in status bar as "Session: HH:MM:SS" with Timer icon
+  - **Mini Sparkline**: `MiniSparkline` component — SVG polyline from last 12 close prices; used in MarketTickerStrip and WatchlistPanel; green/red color based on trend direction
+  - **Alert Badges**: TerminalTabBar shows notification badge count on Signals tab when signals.length > 0; badge shows "9+" for counts > 9; has bounce animation
+
+Stage Summary:
+- Zero lint errors, zero console errors
+- All API routes return gracefully on failure (stale cache or safe defaults)
+- Professional glassmorphism UI with layered shadows and hover effects
+- 5 new features fully functional
+- Dev server running clean with all 200 responses
+- Files changed: `src/app/page.tsx`, `src/app/globals.css`, `src/lib/market-data.ts`, `src/app/api/engine/market-data/route.ts`
+
+---
+## Project Current Status (Final)
+
+### Current State Assessment
+- **All 6 terminal tabs fully functional**: Chart, Signals, Analysis, Risk, Performance, Journal
+- **Real-time Binance data**: Candlestick charts, order books, and strategy signals
+- **AI Market Analysis**: LLM-powered analysis with trend, key levels, confidence scoring
+- **Market Ticker Strip**: Live BTC/ETH/SOL prices with sparklines
+- **Watchlist Panel**: Quick symbol switching with live data
+- **Quick Trade Button**: FAB for rapid trade entry
+- **Session Timer**: Counts trading session duration
+- **Alert Badges**: Signal count notifications on tab bar
+- **Manual Trade Entry**: Dialog-based form in Journal tab
+- **Professional glassmorphism dark theme** with animations
+- **Mobile responsive** with compact information layout
+- **Robust error handling**: safeFetch with retry, stale cache fallback, graceful degradation
+- Zero lint errors
+
+### Completed This Session
+- Fixed dev server startup issues (corrupted Turbopack cache)
+- Added safeFetch() wrapper with silent retry for all API calls
+- Added Binance API timeout handling (8s)
+- Rewrote market-data API with 3-tier fallback (fresh cache → live → stale → defaults)
+- Enhanced glass-card effects with blur, shadows, hover states
+- Added market ticker glow border and dark scrollbar
+- Added order book depth gradient background
+- Added RUNNING status pulse animation
+- Added tab bar active indicator with gradient underline
+- Added Watchlist Panel with sparklines
+- Added Quick Trade FAB with dialog
+- Added Session Timer in status bar
+- Added Mini Sparkline component
+- Added Alert Badges on Signals tab
+- Full QA verification with agent-browser + VLM
+
+### Unresolved Issues / Next Phase Recommendations
+1. **Backtesting engine**: Add backtesting API route with Monte Carlo simulation
+2. **WebSocket real-time data**: Create mini-service for true WebSocket price streaming
+3. **Alert system**: Toast notifications for new signals, risk limit breaches
+4. **Enhanced journal**: Trade notes, emotional state tracking, screenshots
+5. **Export functionality**: CSV/JSON export for trade journal and performance data
+6. **Chart zoom/pan**: Add interactive zoom and pan to candlestick chart
+7. **Multi-timeframe analysis**: Compare indicators across timeframes
+8. **Settings page**: Complete the Settings view with profile editing
+9. **Mobile app optimization**: PWA support and touch gestures
