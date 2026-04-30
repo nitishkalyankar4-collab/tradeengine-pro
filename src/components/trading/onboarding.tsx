@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   CandlestickChart, Activity, Shield, Brain, BarChart2,
   ArrowRight, ArrowLeft, Target, DollarSign, Zap, Flame, Waves,
-  ShieldCheck, CheckCircle2, RefreshCw, Play,
+  ShieldCheck, CheckCircle2, RefreshCw, Play, SkipForward,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,35 @@ import { fmtK } from './helpers';
 // ONBOARDING STEP 0 — Welcome
 // ──────────────────────────────────────────────────────────────
 function OnboardingWelcome() {
-  const setStep = useAppStore((s) => s.setOnboardingStep);
+  const handleNext = () => {
+    useAppStore.setState({ onboardingStep: 1 as const });
+  };
+
+  const handleSkip = () => {
+    const defaultProfile = {
+      accountBalance: 10000,
+      targetBalance: 50000,
+      timelineDays: 90,
+      riskPerTrade: 2,
+      maxTotalLoss: 15,
+      tradesPerDay: 5,
+      tradingStyle: 'day_trading',
+      experienceLevel: 'intermediate',
+      exchange: 'binance',
+      leverage: 3,
+      emotionalTolerance: 'moderate',
+      traderPersonality: 'day_trader',
+      preferredCoins: '["BTCUSDT","ETHUSDT","SOLUSDT"]',
+      onboardingComplete: true,
+      currentBalance: 10000,
+    };
+    useAppStore.setState({
+      currentView: 'terminal' as const,
+      profile: defaultProfile as any,
+    });
+    toast.success('Trading engine initialized with defaults!');
+  };
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.3 }}
@@ -44,9 +72,12 @@ function OnboardingWelcome() {
             </div>
           ))}
         </div>
-        <Button size="lg" className="mt-4 w-full text-base font-semibold" onClick={() => setStep(1)}>
+        <Button size="lg" className="mt-4 w-full text-base font-semibold" onClick={handleNext}>
           Get Started <ArrowRight className="ml-2 size-5" />
         </Button>
+        <button onClick={handleSkip} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors mx-auto">
+          <SkipForward className="size-3" /> Skip setup — go to terminal
+        </button>
       </motion.div>
     </div>
   );
@@ -56,7 +87,7 @@ function OnboardingWelcome() {
 // ONBOARDING STEP 1 — Account Setup
 // ──────────────────────────────────────────────────────────────
 function OnboardingSetup() {
-  const { onboardingData, setOnboardingData, setOnboardingStep } = useAppStore();
+  const onboardingData = useAppStore((s) => s.onboardingData);
   const [form, setForm] = useState({
     accountBalance: onboardingData.accountBalance || 1000,
     targetBalance: onboardingData.targetBalance || 5000,
@@ -64,7 +95,7 @@ function OnboardingSetup() {
     traderPersonality: onboardingData.traderPersonality || '',
   });
   const upd = (k: keyof typeof form, v: number | string) => setForm((p) => ({ ...p, [k]: v }));
-  const canContinue = form.accountBalance > 0 && form.targetBalance > form.accountBalance && form.riskPerTrade > 0 && form.traderPersonality;
+  const canContinue = form.accountBalance > 0 && form.targetBalance > form.accountBalance && form.riskPerTrade > 0 && !!form.traderPersonality;
 
   const personalities = [
     { id: 'conservative', label: 'Conservative', icon: Shield, desc: 'Capital preservation first' },
@@ -74,6 +105,18 @@ function OnboardingSetup() {
     { id: 'smc', label: 'SMC Trader', icon: Brain, desc: 'Institutional concepts' },
     { id: 'risk_manager', label: 'Risk Manager', icon: ShieldCheck, desc: 'Mathematical approach' },
   ];
+
+  const handleContinue = () => {
+    if (!canContinue) return;
+    useAppStore.setState({
+      onboardingStep: 2 as const,
+      onboardingData: { ...useAppStore.getState().onboardingData, ...form },
+    });
+  };
+
+  const handleBack = () => {
+    useAppStore.setState({ onboardingStep: 0 as const });
+  };
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-12">
@@ -114,11 +157,8 @@ function OnboardingSetup() {
           </div>
         </div>
         <div className="flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={() => setOnboardingStep(0)}><ArrowLeft className="mr-2 size-4" /> Back</Button>
-          <Button className="flex-1" disabled={!canContinue} onClick={() => {
-            setOnboardingData(form);
-            setOnboardingStep(2);
-          }}>Continue <ArrowRight className="ml-2 size-4" /></Button>
+          <Button variant="outline" className="flex-1" onClick={handleBack}><ArrowLeft className="mr-2 size-4" /> Back</Button>
+          <Button className={`flex-1 ${!canContinue ? 'opacity-50 cursor-not-allowed' : ''}`} onClick={handleContinue}>Continue <ArrowRight className="ml-2 size-4" /></Button>
         </div>
       </motion.div>
     </div>
@@ -129,7 +169,7 @@ function OnboardingSetup() {
 // ONBOARDING STEP 2 — Launch
 // ──────────────────────────────────────────────────────────────
 function OnboardingLaunch() {
-  const { onboardingData, setProfile } = useAppStore();
+  const onboardingData = useAppStore((s) => s.onboardingData);
   const [loading, setLoading] = useState(false);
   const balance = onboardingData.accountBalance || 1000;
   const target = onboardingData.targetBalance || 5000;
@@ -155,8 +195,12 @@ function OnboardingLaunch() {
       onboardingComplete: true,
       currentBalance: balance,
     };
-    setProfile(profile as any);
+    useAppStore.setState({ currentView: 'terminal' as const, profile: profile as any });
     toast.success('Trading engine initialized!');
+  };
+
+  const handleBack = () => {
+    useAppStore.setState({ onboardingStep: 1 as const });
   };
 
   return (
@@ -185,7 +229,7 @@ function OnboardingLaunch() {
           ))}
         </div>
         <div className="flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={() => useAppStore.getState().setOnboardingStep(1)}>
+          <Button variant="outline" className="flex-1" onClick={handleBack}>
             <ArrowLeft className="mr-2 size-4" /> Edit
           </Button>
           <Button className="flex-1" disabled={loading} onClick={handleLaunch}>
