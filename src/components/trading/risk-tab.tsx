@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Power, Play, Gauge, Target, AlertTriangle, Info } from 'lucide-react';
+import { Power, Play, Gauge, Target, AlertTriangle, Info, TrendingUp, TrendingDown, BarChart2 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -49,6 +49,10 @@ export function RiskTab() {
     </div>
   );
 
+  // Market sentiment mock data
+  const bullishPercent = 62;
+  const bearishPercent = 100 - bullishPercent;
+
   return (
     <div className="space-y-4 h-full overflow-auto">
       {isRiskEmpty && (
@@ -62,6 +66,57 @@ export function RiskTab() {
           </div>
         </motion.div>
       )}
+
+      {/* Market Sentiment Widget */}
+      <Card className="bg-surface border-border">
+        <CardContent className="p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold flex items-center gap-1.5">
+              <BarChart2 className="size-3.5" />
+              Market Sentiment (24h)
+            </div>
+            <Badge variant="outline" className="text-[10px]">Live</Badge>
+          </div>
+
+          {/* Sentiment Bar */}
+          <div className="space-y-2">
+            <div className="sentiment-bar flex">
+              <div className="sentiment-bullish h-full" style={{ width: `${bullishPercent}%` }} />
+              <div className="sentiment-bearish h-full" style={{ width: `${bearishPercent}%` }} />
+            </div>
+
+            {/* Labels */}
+            <div className="flex justify-between text-xs">
+              <div className="flex items-center gap-1.5">
+                <TrendingUp className="size-3 text-profit" />
+                <span className="text-profit font-semibold">{bullishPercent}%</span>
+                <span className="text-muted-foreground">Bullish</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-muted-foreground">Bearish</span>
+                <span className="text-loss font-semibold">{bearishPercent}%</span>
+                <TrendingDown className="size-3 text-loss" />
+              </div>
+            </div>
+
+            {/* Additional sentiment indicators */}
+            <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-border">
+              <div className="text-center">
+                <div className="text-[10px] text-muted-foreground">Long/Short Ratio</div>
+                <div className="text-xs font-bold font-mono text-profit">1.63</div>
+              </div>
+              <div className="text-center">
+                <div className="text-[10px] text-muted-foreground">Funding Rate</div>
+                <div className="text-xs font-bold font-mono text-profit">+0.012%</div>
+              </div>
+              <div className="text-center">
+                <div className="text-[10px] text-muted-foreground">Open Interest</div>
+                <div className="text-xs font-bold font-mono text-foreground">+$1.2B</div>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card className={`border-2 ${risk.killSwitchActive ? 'border-loss bg-loss/5' : 'border-border bg-surface'}`}>
         <CardContent className="p-4">

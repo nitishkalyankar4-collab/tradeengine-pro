@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
-import { BarChart3, Zap } from 'lucide-react';
+import { BarChart3, Zap, Globe, Gauge, Bitcoin, TrendingUp } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +11,37 @@ import { OrderBookPanel } from './order-book';
 import { WatchlistPanel } from './watchlist';
 import { IndicatorGrid } from './indicator-grid';
 import { QuickTradeDialog } from './quick-trade';
+
+// Mini Market Overview data (mock data for demo)
+const MARKET_OVERVIEW = [
+  {
+    label: 'Market Cap Dominance',
+    value: '52.4%',
+    indicator: 'profit' as const,
+    icon: <Globe className="size-4" />,
+    description: 'Top 10 dominance',
+  },
+  {
+    label: 'Fear & Greed Index',
+    value: '67',
+    indicator: 'warning' as const,
+    icon: <Gauge className="size-4" />,
+    description: 'Greed',
+  },
+  {
+    label: 'BTC Dominance',
+    value: '54.8%',
+    indicator: 'profit' as const,
+    icon: <Bitcoin className="size-4" />,
+    description: '+1.2% this week',
+  },
+];
+
+const INDICATOR_COLORS = {
+  profit: { dot: 'bg-profit', icon: 'text-profit', border: 'border-oklch(0.72_0.19_165/20%)' },
+  warning: { dot: 'bg-warning', icon: 'text-warning', border: 'border-oklch(0.77_0.15_70/20%)' },
+  loss: { dot: 'bg-loss', icon: 'text-loss', border: 'border-oklch(0.65_0.22_25/20%)' },
+};
 
 export function ChartTab() {
   const candles = useAppStore((s) => s.candles);
@@ -30,9 +61,27 @@ export function ChartTab() {
   }, [setSelectedSymbol]);
 
   return (
-    <div className="relative flex flex-col lg:flex-row gap-3 h-full">
+    <div className="relative flex flex-col lg:flex-row gap-3 h-full overflow-auto">
       {/* Chart area */}
       <div className="flex-1 min-w-0 space-y-2">
+        {/* Mini Market Overview Cards */}
+        <div className="grid grid-cols-3 gap-2">
+          {MARKET_OVERVIEW.map((item) => {
+            const colors = INDICATOR_COLORS[item.indicator];
+            return (
+              <div key={item.label} className={`market-overview-card ${colors.border}`}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className={colors.icon}>{item.icon}</span>
+                  <span className={`size-1.5 rounded-full ${colors.dot}`} />
+                </div>
+                <div className="text-[10px] text-muted-foreground mb-0.5">{item.label}</div>
+                <div className="text-sm font-bold font-mono text-foreground">{item.value}</div>
+                <div className="text-[9px] text-muted-foreground mt-0.5">{item.description}</div>
+              </div>
+            );
+          })}
+        </div>
+
         {/* Price header */}
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-3">

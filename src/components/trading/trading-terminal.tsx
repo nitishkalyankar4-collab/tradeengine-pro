@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Timer, ArrowUp, ArrowDown, Activity, Settings, ArrowLeft } from 'lucide-react';
+import { Timer, ArrowUp, ArrowDown, Activity, Settings, ArrowLeft, Clock, Wifi } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,6 +48,26 @@ export function TradingTerminal() {
   const [lastFetch, setLastFetch] = useState(0);
   const mountedRef = useRef(true);
   const sessionSeconds = useSessionTimer();
+  const [currentTime, setCurrentTime] = useState('');
+
+  // Connection quality derived from lastFetch without setState in effect
+  const connectionQuality = useMemo<'good' | 'moderate' | 'poor'>(() => {
+    if (lastFetch <= 0) return 'good';
+    const age = Date.now() - lastFetch;
+    if (age < 20000) return 'good';
+    if (age < 60000) return 'moderate';
+    return 'poor';
+  }, [lastFetch]);
+
+  // Update clock every second
+  useEffect(() => {
+    const updateClock = () => {
+      setCurrentTime(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }));
+    };
+    updateClock();
+    const interval = setInterval(updateClock, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Apply market data from API response
   const applyMarketData = useCallback((data: any) => {
@@ -181,8 +201,13 @@ export function TradingTerminal() {
         {terminalTab === 'journal' && <JournalTab />}
       </div>
       {/* Status bar with session timer */}
-      <div className="flex items-center justify-between px-3 py-1 border-t border-border bg-surface text-[10px] text-muted-foreground shrink-0">
+      <div className="flex items-center justify-between px-3 py-1 frosted-glass text-[10px] text-muted-foreground shrink-0">
         <div className="flex items-center gap-3">
+          {/* Connection quality indicator */}
+          <span className="flex items-center gap-1.5" title={`Connection: ${connectionQuality}`}>
+            <Wifi className="size-2.5" />
+            <span className={`connection-dot connection-${connectionQuality}`} />
+          </span>
           <span className="flex items-center gap-1">
             <Timer className="size-2.5" />
             <span className="font-mono">Session: {fmtSessionTime(sessionSeconds)}</span>
@@ -207,8 +232,17 @@ export function TradingTerminal() {
           )}
         </div>
         <div className="flex items-center gap-3">
+          {/* Compact real-time clock */}
+          <span className="flex items-center gap-1">
+            <Clock className="size-2.5" />
+            <span className="font-mono text-foreground">{currentTime}</span>
+          </span>
           <span className="hidden sm:inline">Last update: {lastFetch > 0 ? fmtTime(lastFetch) : '—'}</span>
-          <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-profit animate-pulse" /> BINANCE</span>
+          {/* BINANCE label with subtle green glow */}
+          <span className="flex items-center gap-1 font-semibold">
+            <span className="size-1.5 rounded-full bg-profit animate-pulse" />
+            <span className="text-profit" style={{ textShadow: '0 0 8px oklch(0.72 0.19 165 / 50%)' }}>BINANCE</span>
+          </span>
         </div>
       </div>
     </div>

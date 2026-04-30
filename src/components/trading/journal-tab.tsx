@@ -5,7 +5,8 @@ import { motion } from 'framer-motion';
 import {
   ChevronDown, ChevronUp, Filter, SortAsc, SortDesc,
   History, BookOpen, Plus, Signal, ArrowUpRight, ArrowDownRight,
-  RefreshCw, CheckCircle2,
+  RefreshCw, CheckCircle2, Trophy, Target, TrendingUp, DollarSign,
+  BookMarked,
 } from 'lucide-react';
 import { useAppStore, type TradeData } from '@/lib/store';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,12 +19,17 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { fmt, fmtPct, fmtHoldTime, fmtDateTime, STRATEGY_LABELS, QUALITY_COLORS } from './helpers';
 
+// Status filter options
+const STATUS_FILTERS = ['all', 'open', 'closed', 'winning', 'losing'] as const;
+type StatusFilter = typeof STATUS_FILTERS[number];
+
 export function JournalTab() {
   const trades = useAppStore((s) => s.trades);
   const addTrade = useAppStore((s) => s.addTrade);
   const selectedSymbol = useAppStore((s) => s.selectedSymbol);
   const [filterStrategy, setFilterStrategy] = useState('all');
   const [filterDir, setFilterDir] = useState('all');
+  const [filterStatus, setFilterStatus] = useState<StatusFilter>('all');
   const [sortField, setSortField] = useState<'date' | 'pnl'>('date');
   const [sortAsc, setSortAsc] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -115,16 +121,128 @@ export function JournalTab() {
     let list = [...trades];
     if (filterStrategy !== 'all') list = list.filter((t) => t.strategy === filterStrategy);
     if (filterDir !== 'all') list = list.filter((t) => t.direction === filterDir);
+    if (filterStatus !== 'all') {
+      list = list.filter((t) => {
+        switch (filterStatus) {
+          case 'open': return t.status === 'open';
+          case 'closed': return t.status === 'closed';
+          case 'winning': return t.pnl > 0;
+          case 'losing': return t.pnl < 0;
+          default: return true;
+        }
+      });
+    }
     list.sort((a, b) => {
       const va = sortField === 'date' ? new Date(a.createdAt).getTime() : a.pnl;
       const vb = sortField === 'date' ? new Date(b.createdAt).getTime() : b.pnl;
       return sortAsc ? va - vb : vb - va;
     });
     return list;
-  }, [trades, filterStrategy, filterDir, sortField, sortAsc]);
+  }, [trades, filterStrategy, filterDir, filterStatus, sortField, sortAsc]);
+
+  // Compute summary stats
+  const stats = useMemo(() => {
+    const closedTrades = trades.filter((t) => t.status === 'closed');
+    const wins = closedTrades.filter((t) => t.pnl > 0);
+    const winRate = closedTrades.length > 0 ? (wins.length / closedTrades.length) * 100 : 0;
+    const avgPnl = closedTrades.length > 0 ? closedTrades.reduce((sum, t) => sum + t.pnl, 0) / closedTrades.length : 0;
+    const bestTrade = closedTrades.length > 0 ? Math.max(...closedTrades.map((t) => t.pnl)) : 0;
+    return {
+      totalTrades: trades.length,
+      winRate,
+      avgPnl,
+      bestTrade,
+      wins: wins.length,
+      closedCount: closedTrades.length,
+    };
+  }, [trades]);
+
+  // SVG ring chart for win rate
+  const ringRadius = 36;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference - (stats.winRate / 100) * ringCircumference;
 
   return (
     <div className="space-y-3 h-full overflow-auto">
+      {/* Summary Stats Row */}
+      {trades.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {/* Win Rate Donut */}
+          <div className="col-span-2 sm:col-span-1 flex flex-col items-center justify-center market-overview-card">
+            <div className="relative">
+              <svg width="80" height="80" viewBox="0 0 80 80" className="win-rate-ring">
+                {/* Background ring */}
+                <circle cx="40" cy="40" r={ringRadius} fill="none" stroke="oklch(1 0 0 / 8%)" strokeWidth="6" />
+                {/* Win rate ring */}
+                <circle
+                  cx="40" cy="40" r={ringRadius}
+                  fill="none"
+                  stroke={stats.winRate >= 50 ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'}
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-sm font-bold font-mono">{stats.winRate.toFixed(0)}%</span>
+                <span className="text-[8px] text-muted-foreground">Win Rate</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Total Trades */}
+          <div className="market-overview-card flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-oklch(0.7_0.15_250/15%)">
+              <BookMarked className="size-4 text-blue-400" />
+            </div>
+            <div>
+              <div className="text-[10px] text-muted-foreground">Total Trades</div>
+              <div className="text-sm font-bold font-mono">{stats.totalTrades}</div>
+            </div>
+          </div>
+
+          {/* Win Rate (text) */}
+          <div className="market-overview-card flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-oklch(0.72_0.19_165/15%)">
+              <Trophy className="size-4 text-profit" />
+            </div>
+            <div>
+              <div className="text-[10px] text-muted-foreground">Wins / Losses</div>
+              <div className="text-sm font-bold font-mono">
+                <span className="text-profit">{stats.wins}</span>
+                <span className="text-muted-foreground"> / </span>
+                <span className="text-loss">{stats.closedCount - stats.wins}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Avg P&L */}
+          <div className="market-overview-card flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-oklch(0.77_0.15_70/15%)">
+              <DollarSign className="size-4 text-warning" />
+            </div>
+            <div>
+              <div className="text-[10px] text-muted-foreground">Avg P&L</div>
+              <div className={`text-sm font-bold font-mono ${stats.avgPnl >= 0 ? 'text-profit' : 'text-loss'}`}>
+                {stats.avgPnl >= 0 ? '+' : ''}{fmt(stats.avgPnl)}
+              </div>
+            </div>
+          </div>
+
+          {/* Best Trade */}
+          <div className="market-overview-card flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-oklch(0.72_0.19_165/15%)">
+              <Target className="size-4 text-profit" />
+            </div>
+            <div>
+              <div className="text-[10px] text-muted-foreground">Best Trade</div>
+              <div className="text-sm font-bold font-mono text-profit">+{fmt(stats.bestTrade)}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (open) resetForm(); }}>
           <DialogTrigger asChild>
@@ -202,6 +320,21 @@ export function JournalTab() {
             </div>
           </DialogContent>
         </Dialog>
+
+        {/* Status filter buttons */}
+        <div className="flex gap-1">
+          {STATUS_FILTERS.map((sf) => (
+            <button key={sf} onClick={() => setFilterStatus(sf)}
+              className={`px-2 py-1 rounded text-xs font-medium transition-all border ${
+                filterStatus === sf
+                  ? 'status-filter-active border'
+                  : 'border-transparent text-muted-foreground hover:text-foreground interactive-hover'
+              }`}>
+              {sf.charAt(0).toUpperCase() + sf.slice(1)}
+            </button>
+          ))}
+        </div>
+
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Filter className="size-3.5" /> Strategy:
           <select value={filterStrategy} onChange={(e) => setFilterStrategy(e.target.value)}
@@ -235,10 +368,21 @@ export function JournalTab() {
 
       {filtered.length === 0 ? (
         <Card className="bg-surface border-border empty-state-gradient">
-          <CardContent className="p-8 text-center text-muted-foreground">
-            <BookOpen className="mx-auto size-10 mb-3 opacity-30" />
-            <p className="font-medium">No trades yet</p>
-            <p className="text-sm mt-1">Trades will appear here once the engine executes.</p>
+          <CardContent className="p-10 text-center text-muted-foreground">
+            <div className="mx-auto size-16 rounded-2xl bg-oklch(0.72_0.19_165/10%) flex items-center justify-center mb-4">
+              <BookOpen className="size-8 opacity-40" />
+            </div>
+            <p className="font-semibold text-foreground text-sm">No trades yet</p>
+            <p className="text-xs mt-2 max-w-xs mx-auto leading-relaxed">
+              {trades.length === 0
+                ? 'Your trading journal is empty. Start by adding a manual trade or let the engine execute automatically.'
+                : 'No trades match the current filters. Try adjusting your filter criteria.'}
+            </p>
+            {trades.length === 0 && (
+              <Button size="sm" variant="outline" className="mt-4 text-xs" onClick={() => setDialogOpen(true)}>
+                <Plus className="size-3.5 mr-1" /> Add Your First Trade
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -257,6 +401,7 @@ export function JournalTab() {
                           {trade.symbol}
                           <Badge variant={trade.direction === 'LONG' ? 'default' : 'destructive'} className="text-[10px] px-1.5 py-0">{trade.direction}</Badge>
                           <Badge className={`${QUALITY_COLORS[trade.quality] || ''} text-[10px] px-1.5 py-0 border`}>{trade.quality}</Badge>
+                          {trade.status === 'open' && <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-warning text-warning">Open</Badge>}
                         </div>
                         <div className="text-xs text-muted-foreground">{meta.label} · {fmtDateTime(trade.createdAt)}</div>
                       </div>

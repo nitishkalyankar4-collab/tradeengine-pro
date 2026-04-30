@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { BarChart3, Radio, Brain, Shield, PieChart, BookOpen } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 
@@ -22,17 +23,48 @@ export function TerminalTabBar({ signalCount }: { signalCount: number }) {
       {tabs.map((t) => {
         const isActive = terminalTab === t.id;
         return (
-          <button key={t.id} onClick={() => setTerminalTab(t.id)}
-            className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs font-medium transition-all whitespace-nowrap ${
-              isActive ? 'bg-surface text-primary tab-active-indicator' : 'text-muted-foreground hover:text-foreground interactive-hover'
+          <motion.button
+            key={t.id}
+            onClick={() => setTerminalTab(t.id)}
+            whileTap={{ scale: 0.97 }}
+            className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-t text-xs font-medium transition-all duration-200 whitespace-nowrap ${
+              isActive
+                ? 'bg-surface text-primary tab-glow-underline'
+                : 'text-muted-foreground hover:text-foreground tab-hover-glow'
             }`}>
-            {t.icon} {t.label}
+            <AnimatePresence mode="wait">
+              {isActive && (
+                <motion.div
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.8, opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="flex items-center gap-1.5">
+                  {t.icon} {t.label}
+                </motion.div>
+              )}
+              {!isActive && (
+                <motion.div
+                  initial={{ scale: 1, opacity: 1 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="flex items-center gap-1.5">
+                  {t.icon} {t.label}
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {/* Signal badge with bounce animation triggered by key change */}
             {t.badge && (
-              <span className="notification-badge absolute -top-0.5 right-0.5 bg-primary text-primary-foreground font-bold rounded-full flex items-center justify-center">
+              <motion.span
+                key={signalCount}
+                initial={{ scale: 0.5 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 15 }}
+                className="notification-badge absolute -top-0.5 right-0.5 bg-primary text-primary-foreground font-bold rounded-full flex items-center justify-center"
+                style={{ boxShadow: '0 0 8px oklch(0.72 0.19 165 / 40%)' }}>
                 {t.badge > 9 ? '9+' : t.badge}
-              </span>
+              </motion.span>
             )}
-          </button>
+          </motion.button>
         );
       })}
     </div>

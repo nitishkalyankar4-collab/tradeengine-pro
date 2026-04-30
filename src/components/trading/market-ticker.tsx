@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowUp, ArrowDown } from 'lucide-react';
 import { type Candle } from '@/lib/store';
 import { SYMBOLS, safeFetch } from './helpers';
 import { MiniSparkline } from './mini-sparkline';
@@ -40,8 +39,15 @@ export function MarketTickerStrip() {
   }, []);
 
   return (
-    <div className="flex items-center gap-5 px-3 py-1.5 border-b ticker-glow-border bg-[oklch(0.1_0.005_260/80%)] overflow-x-auto shrink-0 text-[11px] font-mono">
-      {SYMBOLS.map((sym) => {
+    <div className="flex items-center gap-4 px-3 py-1.5 border-b ticker-glow-border overflow-x-auto shrink-0 text-[11px] font-mono"
+      style={{
+        background: 'linear-gradient(90deg, oklch(0.1 0.005 260 / 90%) 0%, oklch(0.1 0.01 260 / 85%) 30%, oklch(0.1 0.005 240 / 85%) 70%, oklch(0.1 0.005 260 / 90%) 100%)',
+      }}>
+      {/* LIVE badge */}
+      <span className="live-badge shrink-0">LIVE</span>
+      <div className="ticker-separator" />
+
+      {SYMBOLS.map((sym, idx) => {
         const d = tickerData[sym];
         if (!d || d.price <= 0) return (
           <span key={sym} className="flex items-center gap-1.5 text-muted-foreground whitespace-nowrap">
@@ -51,17 +57,20 @@ export function MarketTickerStrip() {
         );
         const up = d.change >= 0;
         return (
-          <span key={sym} className="flex items-center gap-2 whitespace-nowrap">
-            <span className="font-semibold text-foreground">{sym.replace('USDT', '')}</span>
-            <span className="text-foreground">${d.price > 100 ? d.price.toLocaleString('en-US', { maximumFractionDigits: 1 }) : d.price.toFixed(3)}</span>
-            {d.sparkline.length >= 2 && (
-              <MiniSparkline data={d.sparkline} color={up ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
-            )}
-            <span className={`flex items-center gap-0.5 font-semibold ${up ? 'text-profit' : 'text-loss'}`}>
-              {up ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
-              {up ? '+' : ''}{d.change.toFixed(2)}%
+          <React.Fragment key={sym}>
+            {idx > 0 && <div className="ticker-separator" />}
+            <span className="flex items-center gap-2 whitespace-nowrap">
+              <span className="font-semibold text-foreground">{sym.replace('USDT', '')}</span>
+              <span className="text-foreground">${d.price > 100 ? d.price.toLocaleString('en-US', { maximumFractionDigits: 1 }) : d.price.toFixed(3)}</span>
+              {d.sparkline.length >= 2 && (
+                <MiniSparkline data={d.sparkline} color={up ? 'oklch(0.72 0.19 165)' : 'oklch(0.65 0.22 25)'} />
+              )}
+              <span className={`flex items-center gap-0.5 font-semibold ${up ? 'text-profit' : 'text-loss'}`}>
+                <span className="text-[9px] leading-none">{up ? '▲' : '▼'}</span>
+                {up ? '+' : ''}{d.change.toFixed(2)}%
+              </span>
             </span>
-          </span>
+          </React.Fragment>
         );
       })}
     </div>
