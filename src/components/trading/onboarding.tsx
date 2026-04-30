@@ -22,7 +22,7 @@ function OnboardingWelcome() {
   const setStep = useAppStore((s) => s.setOnboardingStep);
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5 }}
+      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.3 }}
         className="glass-card max-w-lg w-full rounded-2xl p-8 text-center space-y-6">
         <div className="mx-auto flex size-20 items-center justify-center rounded-2xl bg-primary/10">
           <CandlestickChart className="size-10 text-profit" />
@@ -77,7 +77,7 @@ function OnboardingSetup() {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-12">
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}
         className="glass-card max-w-md w-full rounded-2xl p-6 space-y-5">
         <div>
           <h2 className="text-2xl font-bold">Account Setup</h2>
@@ -161,7 +161,7 @@ function OnboardingLaunch() {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-12">
-      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
+      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.3 }}
         className="glass-card max-w-md w-full rounded-2xl p-6 space-y-5">
         <div className="text-center">
           <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-profit/10 mb-3">

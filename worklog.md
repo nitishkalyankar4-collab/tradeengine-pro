@@ -464,3 +464,32 @@ Stage Summary:
 - All original functionality preserved
 - Largest single file is journal-tab.tsx at 300 lines (vs 2231 before)
 - No test code added
+
+---
+Task ID: preview-fix
+Agent: main
+Task: Fix preview not visible - dev server stability and keepalive
+
+Work Log:
+- Diagnosed root cause: Next.js dev server starts successfully but gets killed by sandbox after ~30-60s of idle time
+- No compilation errors - server compiles and serves pages correctly when running
+- Created keepalive.sh script that monitors port 3000 every 15s and restarts the server if it dies
+- Fixed dev.sh permission issue (root-owned, operation not permitted)
+- Verified /api/daily-plan endpoint returns 200 (was previously 502 due to server being down)
+- Verified all critical API routes working: /api/market (200), /api/trades (200), /api/daily-plan (200), /api/engine/* (200)
+- Added exit animations to AnimatePresence in onboarding.tsx (mode="wait" requires exit props)
+- Full QA verification via agent-browser:
+  - Welcome page renders correctly with TradeMentor Pro branding
+  - Get Started → Account Setup flow works (personality selection enables Continue)
+  - Continue → Ready to Trade step works (after scrolling to make button visible)
+  - Launch Engine → Trading Terminal loads with all 6 tabs
+  - Chart tab shows candlestick chart, order book, indicator overlays
+  - All API endpoints returning 200 with real data
+- VLM visual verification confirmed: functional trading app with BTC/ETH/SOL data, candlestick charts, order book
+
+Stage Summary:
+- Preview is now VISIBLE and fully functional through Caddy proxy (port 81)
+- Dev server kept alive via /home/z/my-project/keepalive.sh (monitors every 15s)
+- All blocking issues resolved: preview visibility, daily-plan 502
+- Files changed: src/components/trading/onboarding.tsx (added exit animations), /home/z/my-project/keepalive.sh (new)
+- The user should now be able to see the preview in the Preview Panel
