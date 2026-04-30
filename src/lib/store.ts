@@ -206,6 +206,16 @@ export interface TradeData {
   createdAt: string;
 }
 
+// ─── Notification ───
+export interface AppNotification {
+  id: string;
+  type: 'signal' | 'risk' | 'trade' | 'system';
+  title: string;
+  message: string;
+  timestamp: number;
+  read: boolean;
+}
+
 // ─── App State ───
 interface AppState {
   currentView: AppView;
@@ -265,6 +275,18 @@ interface AppState {
   setSidebarOpen: (open: boolean) => void;
   terminalTab: 'chart' | 'signals' | 'analysis' | 'risk' | 'performance' | 'journal';
   setTerminalTab: (tab: AppState['terminalTab']) => void;
+
+  notifications: AppNotification[];
+  addNotification: (notification: AppNotification) => void;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+
+  settingsNotifications: { signalAlerts: boolean; riskWarnings: boolean; priceAlerts: boolean; tradeNotifications: boolean };
+  setSettingsNotifications: (n: AppState['settingsNotifications']) => void;
+  settingsDisplay: { theme: 'dark' | 'light'; chartStyle: 'candle' | 'line'; defaultTimeframe: string };
+  setSettingsDisplay: (d: AppState['settingsDisplay']) => void;
+  settingsRisk: { maxDailyLossPct: number; maxTotalLossPct: number; maxOpenPositions: number; killSwitch: boolean };
+  setSettingsRisk: (r: AppState['settingsRisk']) => void;
 }
 
 const MAX_TRADES = 500;
@@ -361,6 +383,27 @@ export const useAppStore = create<AppState>()(
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
       terminalTab: 'chart',
       setTerminalTab: (tab) => set({ terminalTab: tab }),
+
+      notifications: [
+        { id: 'n1', type: 'signal', title: 'BTC LONG Signal', message: 'Trend Following strategy detected bullish divergence on 15m timeframe. Entry: $67,450.', timestamp: Date.now() - 120000, read: false },
+        { id: 'n2', type: 'risk', title: 'High Volatility Warning', message: 'ATR percentile above 85%. Consider reducing position sizes on ETHUSDT.', timestamp: Date.now() - 300000, read: false },
+        { id: 'n3', type: 'trade', title: 'SOLUSDT Trade Closed', message: 'Short position closed at +2.4% profit. Risk reward: 1:3.2 achieved.', timestamp: Date.now() - 600000, read: false },
+        { id: 'n4', type: 'system', title: 'Engine Status Update', message: 'Trading engine restarted successfully. All strategies re-initialized.', timestamp: Date.now() - 1800000, read: true },
+        { id: 'n5', type: 'signal', title: 'ETH Breakout Alert', message: 'Price broke above key resistance at $3,850 with strong volume.', timestamp: Date.now() - 3600000, read: true },
+        { id: 'n6', type: 'risk', title: 'Daily Loss Limit Alert', message: 'Daily P&L approaching -2% threshold. Reduced sizing activated.', timestamp: Date.now() - 7200000, read: true },
+        { id: 'n7', type: 'trade', title: 'BTCUSDT Stop Loss Hit', message: 'Long position stopped out at $66,800. Loss: -1.2%. Review your entry criteria.', timestamp: Date.now() - 10800000, read: true },
+        { id: 'n8', type: 'system', title: 'Data Feed Connected', message: 'Binance WebSocket connected. Streaming real-time market data.', timestamp: Date.now() - 14400000, read: true },
+      ],
+      addNotification: (notification) => set((state) => ({ notifications: [notification, ...state.notifications].slice(0, 50) })),
+      markNotificationRead: (id) => set((state) => ({ notifications: state.notifications.map((n) => n.id === id ? { ...n, read: true } : n) })),
+      markAllNotificationsRead: () => set((state) => ({ notifications: state.notifications.map((n) => ({ ...n, read: true })) })),
+
+      settingsNotifications: { signalAlerts: true, riskWarnings: true, priceAlerts: true, tradeNotifications: true },
+      setSettingsNotifications: (n) => set({ settingsNotifications: n }),
+      settingsDisplay: { theme: 'dark', chartStyle: 'candle', defaultTimeframe: '15m' },
+      setSettingsDisplay: (d) => set({ settingsDisplay: d }),
+      settingsRisk: { maxDailyLossPct: 5, maxTotalLossPct: 20, maxOpenPositions: 5, killSwitch: false },
+      setSettingsRisk: (r) => set({ settingsRisk: r }),
     }),
     {
       name: 'trading-engine-store',

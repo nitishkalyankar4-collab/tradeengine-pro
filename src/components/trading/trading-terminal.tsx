@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Timer, ArrowUp, ArrowDown, Activity, Settings, ArrowLeft, Clock, Wifi } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
