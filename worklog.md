@@ -593,3 +593,30 @@ Stage Summary:
 ### Known Issues
 1. Dev server gets killed by sandbox between tool calls (keepalive.sh mitigates this)
 2. agent-browser `click` command doesn't trigger React onClick for buttons that transition from disabled→enabled (Chrome bug, native DOM `.click()` works)
+
+---
+Task ID: proxy-fix-v3
+Agent: main
+Task: Fix preview not visible - Caddy proxy IPv6 issue + dev server dual-stack binding
+
+Work Log:
+- Diagnosed root cause of preview blank page: Caddy proxy (port 81) was returning 502 Bad Gateway
+- Root cause analysis: `localhost` resolves to IPv6 `::1` first in this Kubernetes sandbox environment
+- Caddy's Caddyfile used `reverse_proxy localhost:3000` which tried IPv6 `::1` first
+- Next.js dev server was only binding to IPv4 (`0.0.0.0`), not IPv6
+- Fix 1: Changed `package.json` dev script to use `-H '::'` (dual-stack IPv4+IPv6) instead of default
+- Fix 2: Updated `next.config.ts` with expanded `allowedDevOrigins` list and CORS headers for all common ports
+- Fix 3: Updated `Caddyfile` to use `127.0.0.1` instead of `localhost` for explicit IPv4
+- Verified: curl through caddy proxy returns HTTP 200 with 22764 bytes of app HTML
+- Verified: CSS assets load through proxy (HTTP 200)
+- Verified: Title "TradeEngine Pro — Institutional Trading Terminal" present
+- Dev server stability: sandbox kills idle background processes after ~30-60s
+- Created keep-alive cron job (every 5 min) to auto-restart server
+- Created keep-alive.ts TypeScript watcher for in-session monitoring
+
+Stage Summary:
+- Preview is now VISIBLE through Caddy proxy (port 81 → localhost:3000)
+- Key fix: `-H '::'` flag makes Next.js listen on both IPv4 and IPv6
+- Files changed: package.json (dev script), next.config.ts (allowedDevOrigins + CORS), Caddyfile (127.0.0.1)
+- Known limitation: sandbox kills idle dev server; cron job restarts every 5 min
+
