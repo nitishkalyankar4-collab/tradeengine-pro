@@ -1,7 +1,15 @@
 import { NextResponse } from 'next/server';
-import ZAI from 'z-ai-web-dev-sdk';
+import OpenAI from 'openai';
 
-// POST /api/analysis - Generate daily market analysis using LLM + web search
+// ─── OpenAI Client ───
+function getOpenAIClient(): OpenAI {
+  if (!process.env.OPENAI_API_KEY) {
+    throw new Error('OPENAI_API_KEY is not configured');
+  }
+  return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+}
+
+// POST /api/analysis - Generate daily market analysis using OpenAI
 export async function POST(request: Request) {
   try {
     const { profile } = await request.json();
@@ -9,24 +17,8 @@ export async function POST(request: Request) {
     const coins = typeof preferredCoins === 'string' ? JSON.parse(preferredCoins) : preferredCoins;
     const coinList = Array.isArray(coins) ? coins.join(', ') : 'BTC, ETH, SOL';
 
-    // Get market data via web search
-    let marketContext = '';
-    try {
-      const zai = await ZAI.create();
-      const searchResults = await zai.functions.invoke('web_search', {
-        query: `crypto market analysis today ${coinList} price trend ${new Date().toISOString().split('T')[0]}`,
-        num: 5,
-      });
-      marketContext = searchResults
-        .slice(0, 3)
-        .map((r: { name: string; snippet: string }) => `${r.name}: ${r.snippet}`)
-        .join('\n');
-    } catch {
-      marketContext = 'Market data temporarily unavailable';
-    }
-
-    // Generate analysis using LLM
-    const zai = await ZAI.create();
+    // Generate analysis using OpenAI
+    const openai = getOpenAIClient();
     const systemPrompt = `You are an expert crypto trading analyst specializing in Smart Money Concepts (SMC) and Inner Circle Trader (ICT) methodology. You analyze markets using institutional concepts like order blocks, fair value gaps, liquidity sweeps, and market structure shifts.
 
 You MUST respond with valid JSON only. No markdown, no code blocks, just raw JSON.
@@ -48,15 +40,15 @@ Respond with this exact structure:
   "smcInsight": "string - SMC-specific insight about order blocks or structure"
 }`;
 
-    const completion = await zai.chat.completions.create({
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
       messages: [
-        { role: 'assistant', content: systemPrompt },
+        { role: 'system', content: systemPrompt },
         {
           role: 'user',
           content: `Generate today's market analysis for a crypto futures trader watching: ${coinList}. 
 
-Current market context from news:
-${marketContext}
+Use your current knowledge of cryptocurrency prices, market conditions, and recent developments to provide a comprehensive daily analysis.
 
 The trader's style: ${profile?.tradingStyle || 'day_trading'}
 Experience level: ${profile?.experienceLevel || 'intermediate'}
@@ -65,7 +57,8 @@ Risk tolerance: ${profile?.riskPerTrade || 2}% per trade
 Provide a complete daily analysis with SMC/ICT methodology focus.`,
         },
       ],
-      thinking: { type: 'disabled' },
+      temperature: 0.3,
+      response_format: { type: 'json_object' },
     });
 
     let analysis;
@@ -107,7 +100,7 @@ Provide a complete daily analysis with SMC/ICT methodology focus.`,
         marketTrend: 'neutral',
         sentimentScore: 0,
         sentiment: 'Neutral',
-        majorNews: marketContext || 'No major news available. Check economic calendar for upcoming events.',
+        majorNews: 'No major news available. Check economic calendar for upcoming events.',
         riskLevel: 'medium',
         marketStructure: 'Market is currently in a consolidation phase. Wait for clear break of structure before taking positions.',
         keyLevels: [

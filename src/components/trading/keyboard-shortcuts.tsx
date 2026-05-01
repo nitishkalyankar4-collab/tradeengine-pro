@@ -115,7 +115,7 @@ export function useKeyboardShortcuts() {
       // Timeframe +/-
       if (e.key === '+' || e.key === '=') {
         e.preventDefault();
-        const currentIdx = TIMEFRAMES.indexOf(state.selectedTimeframe);
+        const currentIdx = TIMEFRAMES.indexOf(state.selectedTimeframe as typeof TIMEFRAMES[number]);
         if (currentIdx < TIMEFRAMES.length - 1) {
           setSelectedTimeframe(TIMEFRAMES[currentIdx + 1]);
         }
@@ -123,7 +123,7 @@ export function useKeyboardShortcuts() {
       }
       if (e.key === '-') {
         e.preventDefault();
-        const currentIdx = TIMEFRAMES.indexOf(state.selectedTimeframe);
+        const currentIdx = TIMEFRAMES.indexOf(state.selectedTimeframe as typeof TIMEFRAMES[number]);
         if (currentIdx > 0) {
           setSelectedTimeframe(TIMEFRAMES[currentIdx - 1]);
         }
@@ -134,7 +134,7 @@ export function useKeyboardShortcuts() {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
         e.preventDefault();
         const symbols = [...SYMBOLS];
-        const currentIdx = symbols.indexOf(state.selectedSymbol);
+        const currentIdx = symbols.indexOf(state.selectedSymbol as typeof SYMBOLS[number]);
         const newIdx = e.key === 'ArrowUp' ? 0 : Math.max(0, currentIdx - 1);
         if (currentIdx !== newIdx) setSelectedSymbol(symbols[newIdx]);
         return;
@@ -142,7 +142,7 @@ export function useKeyboardShortcuts() {
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         const symbols = [...SYMBOLS];
-        const currentIdx = symbols.indexOf(state.selectedSymbol);
+        const currentIdx = symbols.indexOf(state.selectedSymbol as typeof SYMBOLS[number]);
         const newIdx = e.key === 'ArrowDown' ? symbols.length - 1 : Math.min(symbols.length - 1, currentIdx + 1);
         if (currentIdx !== newIdx) setSelectedSymbol(symbols[newIdx]);
         return;

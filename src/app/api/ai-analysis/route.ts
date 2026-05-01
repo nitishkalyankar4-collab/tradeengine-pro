@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import ZAI from 'z-ai-web-dev-sdk';
+import OpenAI from 'openai';
 
 // ─── In-memory cache with 5-minute TTL ───
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -19,6 +19,14 @@ function setCache(key: string, data: AnalysisResponse): void {
   cache.set(key, { data, ts: Date.now() });
 }
 
+// ─── OpenAI Client ───
+function getOpenAIClient(): OpenAI {
+  if (!process.env.OPENAI_API_KEY) {
+    throw new Error('OPENAI_API_KEY is not configured');
+  }
+  return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+}
+
 // ─── Types ───
 interface AnalysisRequest {
   symbol: string;
@@ -35,10 +43,6 @@ interface AnalysisResponse {
     resistance: string[];
   };
   recommendation: string;
-}
-
-interface CacheWrapper {
-  analysis: AnalysisResponse;
 }
 
 // ─── System prompt for market analysis ───
@@ -98,7 +102,6 @@ Timestamp: ${new Date().toISOString()}`;
     const stochK = indicators.stochasticK;
     const stochD = indicators.stochasticD;
     const vwap = indicators.vwap;
-    const obv = indicators.obv;
 
     prompt += '\n\nKey observations for context:';
     if (rsi !== undefined) {
@@ -258,25 +261,27 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json(cached);
     }
 
-    // ── Call LLM ──
+    // ── Call OpenAI ──
     const userPrompt = buildUserPrompt(symbol, timeframe, indicators);
     let analysis: AnalysisResponse | null = null;
 
     try {
-      const zai = await ZAI.create();
+      const openai = getOpenAIClient();
 
-      const completion = await zai.chat.completions.create({
+      const completion = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
         messages: [
-          { role: 'assistant', content: SYSTEM_PROMPT },
+          { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: userPrompt },
         ],
-        thinking: { type: 'disabled' },
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
       });
 
       const responseText = completion.choices[0]?.message?.content || '';
       analysis = parseAnalysisResponse(responseText);
     } catch (llmError) {
-      console.error('[ai-analysis] LLM call failed:', llmError);
+      console.error('[ai-analysis] OpenAI call failed:', llmError);
     }
 
     // ── Fallback if LLM failed ──
