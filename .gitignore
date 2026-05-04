@@ -48,3 +48,10 @@ dev.log
 server.log
 .claude
 .z-ai-config
+
+# non-project directories
+/skills/
+/examples/
+/mini-services/
+/android/
+/capacitor.config.ts
